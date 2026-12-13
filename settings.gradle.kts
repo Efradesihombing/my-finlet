@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "my-finlet"
-include(":app") 
+include(":app")
