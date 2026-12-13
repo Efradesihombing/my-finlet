@@ -36,7 +36,7 @@ fun formatFinletAmount(
     formatter: NumberFormat = NumberFormat.getNumberInstance(Locale.US)
 ): String {
     val formatted = formatter.format(amount)
-    return if (currency == CurrencyCode.JPY) "¥$formatted" else formatted
+    return if (currency == CurrencyCode.JPY) "¥$formatted" else "Rp$formatted"
 }
 
 @Composable
@@ -254,4 +254,4 @@ private fun CardArtworkOverlay(
             )
         }
     }
-} 
+}
