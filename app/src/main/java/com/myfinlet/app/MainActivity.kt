@@ -28,6 +28,7 @@ import com.myfinlet.app.model.CardCategory
 import com.myfinlet.app.model.CurrencyCode
 import com.myfinlet.app.model.DemoDataProvider
 import com.myfinlet.app.ui.components.*
+import com.myfinlet.app.ui.screens.CardStudioScreen
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
@@ -57,7 +58,14 @@ fun MyFinletApp() {
     var hideBalance by remember { mutableStateOf(false) }
     var showDemoBanner by remember { mutableStateOf(false) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var showCardStudio by remember { mutableStateOf(false) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
+
+    val cardsState = remember {
+        mutableStateListOf<com.myfinlet.app.model.FinletCard>().apply {
+            addAll(DemoDataProvider.getDemoCards())
+        }
+    }
 
     LaunchedEffect(infoMessage) {
         if (infoMessage != null) {
@@ -72,11 +80,10 @@ fun MyFinletApp() {
     }
 
     val formatter = remember { NumberFormat.getNumberInstance(Locale.US) }
-    val allCards = remember { DemoDataProvider.getDemoCards() }
 
-    val kreditCards = allCards.filter { it.category == CardCategory.KREDIT }
-    val debitCards = allCards.filter { it.category == CardCategory.DEBIT }
-    val lainnyaCards = allCards.filter { it.category == CardCategory.LAINNYA }
+    val kreditCards = cardsState.filter { it.category == CardCategory.KREDIT }
+    val debitCards = cardsState.filter { it.category == CardCategory.DEBIT }
+    val lainnyaCards = cardsState.filter { it.category == CardCategory.LAINNYA }
 
     fun toIdrEquivalent(amount: Long, currency: CurrencyCode): Long =
         if (currency == CurrencyCode.JPY) amount * 105L else amount
@@ -104,6 +111,24 @@ fun MyFinletApp() {
         CardCategory.KREDIT -> kreditSisa
         CardCategory.DEBIT -> debitSisa
         CardCategory.LAINNYA -> lainnyaSisa
+    }
+
+    if (showCardStudio) {
+        CardStudioScreen(
+            onDismiss = { showCardStudio = false },
+            onCardCreated = { newCard ->
+                cardsState.add(0, newCard)
+                selectedCategory = newCard.category
+                bottomTab = when (newCard.category) {
+                    CardCategory.KREDIT -> FinletBottomTab.CARDS
+                    CardCategory.DEBIT, CardCategory.LAINNYA -> FinletBottomTab.WALLET
+                    CardCategory.SEMUA -> FinletBottomTab.HOME
+                }
+                showCardStudio = false
+                infoMessage = "Kartu ${newCard.bankOrProvider} ditambahkan"
+            }
+        )
+        return
     }
 
     Box(
@@ -387,7 +412,7 @@ fun MyFinletApp() {
                         FinletBottomTab.SETTINGS -> Unit
                     }
                 },
-                onAddClick = { infoMessage = "Tambah transaksi & kartu" }
+                onAddClick = { showCardStudio = true }
             )
         }
 
@@ -451,4 +476,4 @@ private fun MetricRow(label: String, value: String) {
         Text(label, color = Color(0xFF6B7280), fontSize = 14.sp)
         Text(value, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     }
-}
+} 
