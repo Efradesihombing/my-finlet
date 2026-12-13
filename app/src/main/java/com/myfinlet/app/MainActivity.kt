@@ -4,6 +4,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -25,6 +28,7 @@ import com.myfinlet.app.model.CardCategory
 import com.myfinlet.app.model.CurrencyCode
 import com.myfinlet.app.model.DemoDataProvider
 import com.myfinlet.app.ui.components.*
+import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -55,14 +59,20 @@ fun MyFinletApp() {
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
 
-    val listState = rememberLazyListState()
-    val isScrolled by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 12 }
+    // Notifikasi pil hitam hilang otomatis kurang dari 1 detik (850 ms)
+    LaunchedEffect(infoMessage) {
+        if (infoMessage != null) {
+            delay(850L)
+            infoMessage = null
+        }
     }
 
-    val allCards = remember(showDemoBanner) {
-        if (showDemoBanner) DemoDataProvider.getDemoCards() else DemoDataProvider.getDemoCards()
+    val listState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 10 }
     }
+
+    val allCards = remember { DemoDataProvider.getDemoCards() }
     val formatter = remember { NumberFormat.getNumberInstance(Locale.US) }
 
     val kreditCards = allCards.filter { it.category == CardCategory.KREDIT }
@@ -99,7 +109,7 @@ fun MyFinletApp() {
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                top = 92.dp,
+                top = 114.dp,
                 bottom = if (showDemoBanner) 168.dp else 118.dp,
                 start = 18.dp,
                 end = 18.dp
@@ -150,7 +160,7 @@ fun MyFinletApp() {
                     }
                 }
             } else {
-                // Baris Kategori + Streak saja (ikon Home di sebelah kanan streak dihapus)
+                // Baris Kategori + Streak (berjarak lega di bawah Top Bar)
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -180,6 +190,11 @@ fun MyFinletApp() {
                                         text = { Text(cat.title) },
                                         onClick = {
                                             selectedCategory = cat
+                                            bottomTab = when (cat) {
+                                                CardCategory.SEMUA -> FinletBottomTab.HOME
+                                                CardCategory.KREDIT -> FinletBottomTab.CARDS
+                                                CardCategory.DEBIT, CardCategory.LAINNYA -> FinletBottomTab.WALLET
+                                            }
                                             categoryMenuExpanded = false
                                         }
                                     )
@@ -205,7 +220,7 @@ fun MyFinletApp() {
                     }
                 }
 
-                // Kartu Ringkasan Utama
+                // Kartu Ringkasan Sesuai Tab Aktif (Home vs Kartu vs Dompet)
                 item {
                     Card(
                         shape = RoundedCornerShape(24.dp),
@@ -246,21 +261,30 @@ fun MyFinletApp() {
                                         subtitle = "${kreditCards.size} kartu",
                                         amount = if (hideBalance) "••••••" else formatter.format(kreditSisa),
                                         subAmount = "sisa · $kreditPct% terpakai",
-                                        onClick = { selectedCategory = CardCategory.KREDIT }
+                                        onClick = {
+                                            selectedCategory = CardCategory.KREDIT
+                                            bottomTab = FinletBottomTab.CARDS
+                                        }
                                     )
                                     CategorySummaryRow(
                                         title = "Debit",
                                         subtitle = "${debitCards.size} kartu",
                                         amount = if (hideBalance) "••••••" else formatter.format(debitSisa),
                                         subAmount = "saldo",
-                                        onClick = { selectedCategory = CardCategory.DEBIT }
+                                        onClick = {
+                                            selectedCategory = CardCategory.DEBIT
+                                            bottomTab = FinletBottomTab.WALLET
+                                        }
                                     )
                                     CategorySummaryRow(
                                         title = "Lainnya",
                                         subtitle = "Pinjaman, PayLater, tunai",
                                         amount = if (hideBalance) "••••••" else formatter.format(lainnyaSisa),
                                         subAmount = "sisa",
-                                        onClick = { selectedCategory = CardCategory.LAINNYA }
+                                        onClick = {
+                                            selectedCategory = CardCategory.LAINNYA
+                                            bottomTab = FinletBottomTab.WALLET
+                                        }
                                     )
                                 }
                                 CardCategory.KREDIT -> {
@@ -280,12 +304,23 @@ fun MyFinletApp() {
                     }
                 }
 
-                // Tumpukan Kartu
+                // Tumpukan Kartu Berbeda Sesuai Halaman (Home: 3 kartu ringkasan; Kartu: 7 Kredit; Dompet: 5 Debit + 4 Lainnya)
                 val displayedCards = when (selectedCategory) {
-                    CardCategory.SEMUA -> kreditCards
+                    CardCategory.SEMUA -> listOfNotNull(
+                        kreditCards.firstOrNull(),
+                        debitCards.firstOrNull(),
+                        lainnyaCards.firstOrNull()
+                    )
                     CardCategory.KREDIT -> kreditCards
                     CardCategory.DEBIT -> debitCards
                     CardCategory.LAINNYA -> lainnyaCards
+                }
+
+                val sectionTitle = when (selectedCategory) {
+                    CardCategory.SEMUA -> "Kartu Utama"
+                    CardCategory.KREDIT -> "Kredit"
+                    CardCategory.DEBIT -> "Debit & E-Wallet"
+                    CardCategory.LAINNYA -> "Tunai & PayLater"
                 }
 
                 if (displayedCards.isNotEmpty()) {
@@ -295,7 +330,7 @@ fun MyFinletApp() {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = if (selectedCategory == CardCategory.SEMUA) "Kredit" else selectedCategory.title,
+                                text = sectionTitle,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             )
@@ -319,7 +354,7 @@ fun MyFinletApp() {
             }
         }
 
-        // Top Bar Mengambang + Efek Blur & Transparan saat di-scroll
+        // Top Bar Mengambang + Efek Blur & Transparan
         MyFinletTopBar(
             isScrolled = isScrolled,
             onProfileClick = { infoMessage = "Profil Efrade · myfinlet" },
@@ -347,26 +382,30 @@ fun MyFinletApp() {
                         FinletBottomTab.HOME -> selectedCategory = CardCategory.SEMUA
                         FinletBottomTab.CARDS -> selectedCategory = CardCategory.KREDIT
                         FinletBottomTab.WALLET -> selectedCategory = CardCategory.DEBIT
-                        FinletBottomTab.SEARCH -> infoMessage = "Pencarian kartu & transaksi siap di tahap berikutnya"
+                        FinletBottomTab.SEARCH -> infoMessage = "Pencarian kartu & transaksi"
                         FinletBottomTab.SETTINGS -> Unit
                     }
                 },
-                onAddClick = { infoMessage = "Menu tambah transaksi & kartu siap di tahap berikutnya" }
+                onAddClick = { infoMessage = "Tambah transaksi & kartu" }
             )
         }
 
-        infoMessage?.let { msg ->
+        // Pil Notifikasi Otomatis Menghilang (< 1 Detik)
+        AnimatedVisibility(
+            visible = infoMessage != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 68.dp)
+        ) {
             Surface(
                 shape = CircleShape,
-                color = Color(0xFF111315).copy(alpha = 0.9f),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 68.dp)
-                    .clickable { infoMessage = null }
+                color = Color(0xFF111315).copy(alpha = 0.88f)
             ) {
                 Text(
-                    text = msg,
+                    text = infoMessage.orEmpty(),
                     color = Color.White,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
