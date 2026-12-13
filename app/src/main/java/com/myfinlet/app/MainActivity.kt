@@ -254,7 +254,7 @@ fun MyFinletApp() {
                         ) {
                             Column(
                                 modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 Text(
                                     text = "Setelan my finlet",
@@ -262,6 +262,41 @@ fun MyFinletApp() {
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF111315)
                                 )
+                                Text(
+                                    text = "Make Every Penny my finlet.",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF6B7280)
+                                )
+
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+
+                                MetricRow("Total Kartu Tersimpan", "${cardsState.size} kartu")
+                                MetricRow("Total Transaksi", "${transactionsState.size} catatan")
+                                MetricRow("Streak Aktif", "$streakCount hari")
+
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { showCardStudio = true },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Card Studio", fontSize = 12.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            showAnalyticsTab = true
+                                            bottomTab = FinletBottomTab.HOME
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Analitik & Budget", fontSize = 12.sp)
+                                    }
+                                }
+
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -668,4 +703,4 @@ private fun MetricRow(label: String, value: String) {
         Text(label, color = Color(0xFF6B7280), fontSize = 14.sp)
         Text(value, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     }
-} 
+}
