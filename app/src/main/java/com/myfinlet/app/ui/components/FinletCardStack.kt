@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,14 +27,16 @@ import androidx.compose.ui.unit.sp
 import com.myfinlet.app.model.CardCategory
 import com.myfinlet.app.model.CurrencyCode
 import com.myfinlet.app.model.FinletCard
+import java.text.NumberFormat
+import java.util.Locale
 
-fun formatFinletCurrency(amount: Long, currency: CurrencyCode = CurrencyCode.IDR): String {
-    if (currency == CurrencyCode.JPY) {
-        val grouped = amount.toString().reversed().chunked(3).joinToString(".").reversed()
-        return "¥$grouped"
-    }
-    val grouped = amount.toString().reversed().chunked(3).joinToString(".").reversed()
-    return "Rp$grouped,00"
+fun formatFinletAmount(
+    amount: Long,
+    currency: CurrencyCode = CurrencyCode.IDR,
+    formatter: NumberFormat = NumberFormat.getNumberInstance(Locale.US)
+): String {
+    val formatted = formatter.format(amount)
+    return if (currency == CurrencyCode.JPY) "¥$formatted" else formatted
 }
 
 @Composable
@@ -43,6 +46,8 @@ fun FinletCardStack(
     onCardClick: (FinletCard) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val formatter = remember { NumberFormat.getNumberInstance(Locale.US) }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy((-116).dp)
@@ -52,7 +57,7 @@ fun FinletCardStack(
             val formattedBalance = if (hideBalance) {
                 "••••••"
             } else {
-                formatFinletCurrency(card.availableBalance, card.currency)
+                formatFinletAmount(card.availableBalance, card.currency, formatter)
             }
 
             Box(
