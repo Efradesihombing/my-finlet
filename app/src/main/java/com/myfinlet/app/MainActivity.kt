@@ -67,9 +67,13 @@ fun MyFinletApp() {
     var showAnalyticsTab by remember { mutableStateOf(false) }
     var hideBalance by remember { mutableStateOf(false) }
     var showDemoBanner by remember { mutableStateOf(false) }
+    var appLockEnabled by remember { mutableStateOf(false) }
+    var startTabLabel by remember { mutableStateOf("Home") }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     var showCardStudio by remember { mutableStateOf(false) }
     var showTransactionSheet by remember { mutableStateOf(false) }
+    var showBackupDialog by remember { mutableStateOf(false) }
+    var backupTextInput by remember { mutableStateOf("") }
     var infoMessage by remember { mutableStateOf<String?>(null) }
 
     var streakCount by remember { mutableIntStateOf(savedSnapshot?.streakCount ?: 37) }
@@ -104,7 +108,7 @@ fun MyFinletApp() {
 
     LaunchedEffect(infoMessage) {
         if (infoMessage != null) {
-            delay(850L)
+            delay(950L)
             infoMessage = null
         }
     }
@@ -146,6 +150,52 @@ fun MyFinletApp() {
         CardCategory.KREDIT -> kreditSisa
         CardCategory.DEBIT -> debitSisa
         CardCategory.LAINNYA -> lainnyaSisa
+    }
+
+    if (showBackupDialog) {
+        AlertDialog(
+            onDismissRequest = { showBackupDialog = false },
+            title = { Text("Ekspor & Impor JSON", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Salin teks JSON kartu di bawah untuk backup, atau tempel JSON kartu untuk memulihkan.",
+                        fontSize = 12.sp,
+                        color = Color(0xFF6B7280)
+                    )
+                    OutlinedTextField(
+                        value = backupTextInput,
+                        onValueChange = { backupTextInput = it },
+                        minLines = 4,
+                        maxLines = 8,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val imported = FinletJsonCodec.decodeCards(backupTextInput)
+                        if (imported != null && imported.isNotEmpty()) {
+                            cardsState.clear()
+                            cardsState.addAll(imported)
+                            persistNow()
+                            showBackupDialog = false
+                            infoMessage = "Data kartu berhasil diimpor (${imported.size} kartu)"
+                        } else {
+                            infoMessage = "Format JSON tidak valid"
+                        }
+                    }
+                ) {
+                    Text("Impor")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBackupDialog = false }) {
+                    Text("Tutup")
+                }
+            }
+        )
     }
 
     if (showCardStudio) {
@@ -247,70 +297,35 @@ fun MyFinletApp() {
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     item {
+                        Text(
+                            text = "Pengaturan",
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF111315)
+                        )
+                    }
+
+                    // 1. Kenali my finlet
+                    item {
+                        SettingsSectionTitle("Kenali my finlet")
                         Card(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RoundedCornerShape(22.dp),
                             colors = CardDefaults.cardColors(containerColor = Color.White),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(
-                                    text = "Setelan my finlet",
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF111315)
-                                )
-                                Text(
-                                    text = "Make Every Penny my finlet.",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF6B7280)
-                                )
-
-                                HorizontalDivider(color = Color(0xFFF1F3F5))
-
-                                MetricRow("Total Kartu Tersimpan", "${cardsState.size} kartu")
-                                MetricRow("Total Transaksi", "${transactionsState.size} catatan")
-                                MetricRow("Streak Aktif", "$streakCount hari")
-
-                                HorizontalDivider(color = Color(0xFFF1F3F5))
-
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    OutlinedButton(
-                                        onClick = { showCardStudio = true },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text("Card Studio", fontSize = 12.sp)
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            showAnalyticsTab = true
-                                            bottomTab = FinletBottomTab.HOME
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text("Analitik & Budget", fontSize = 12.sp)
-                                    }
-                                }
-
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
+                                        Text("Data Demo", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            text = "Tampilkan Banner Data Demo",
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF111315)
-                                        )
-                                        Text(
-                                            text = "Menampilkan pill Liquid Glass di bagian bawah layar",
+                                            "Tampilkan banner info demo di bagian bawah",
                                             fontSize = 12.sp,
                                             color = Color(0xFF6B7280)
                                         )
@@ -320,6 +335,155 @@ fun MyFinletApp() {
                                         onCheckedChange = { showDemoBanner = it }
                                     )
                                 }
+
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+
+                                SettingsActionRow(
+                                    title = "Ulangi Tur Aplikasi",
+                                    trailingText = "Panduan",
+                                    onClick = {
+                                        infoMessage = "Geser lensa bawah, tekan + untuk transaksi, atau buka Card Studio"
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // 2. Akun & Keamanan
+                    item {
+                        SettingsSectionTitle("Akun & Keamanan")
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                SettingsActionRow(
+                                    title = "Akun",
+                                    trailingText = "Efrade · Lokal",
+                                    onClick = { infoMessage = "Profil Efrade tersimpan lokal di perangkat" }
+                                )
+
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Kunci Aplikasi", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            if (appLockEnabled) "Aktif saat dibuka" else "Nonaktif",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF6B7280)
+                                        )
+                                    }
+                                    Switch(
+                                        checked = appLockEnabled,
+                                        onCheckedChange = {
+                                            appLockEnabled = it
+                                            infoMessage = if (it) "Kunci aplikasi diaktifkan" else "Kunci aplikasi dinonaktifkan"
+                                        }
+                                    )
+                                }
+
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Detail Kartu & Nominal", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            if (!hideBalance) "Nominal tampil jelas" else "Nominal disembunyikan",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF6B7280)
+                                        )
+                                    }
+                                    Switch(
+                                        checked = !hideBalance,
+                                        onCheckedChange = { hideBalance = !it }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Manajemen Data
+                    item {
+                        SettingsSectionTitle("Manajemen Data")
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                SettingsActionRow(
+                                    title = "Daftar Kartu & Card Studio",
+                                    trailingText = "${cardsState.size} kartu",
+                                    onClick = { showCardStudio = true }
+                                )
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+                                SettingsActionRow(
+                                    title = "Riwayat & Pencarian Transaksi",
+                                    trailingText = "${transactionsState.size} catatan",
+                                    onClick = { bottomTab = FinletBottomTab.SEARCH }
+                                )
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+                                SettingsActionRow(
+                                    title = "Anggaran & Analitik",
+                                    trailingText = "${budgetsState.size} kategori",
+                                    onClick = {
+                                        showAnalyticsTab = true
+                                        bottomTab = FinletBottomTab.HOME
+                                    }
+                                )
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+                                SettingsActionRow(
+                                    title = "Ekspor & Impor Data",
+                                    trailingText = "JSON",
+                                    onClick = {
+                                        backupTextInput = FinletJsonCodec.encodeCards(cardsState)
+                                        showBackupDialog = true
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // 4. Preferensi & Tentang
+                    item {
+                        SettingsSectionTitle("Preferensi & Tentang")
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                SettingsActionRow(
+                                    title = "Halaman Awal",
+                                    trailingText = startTabLabel,
+                                    onClick = {
+                                        startTabLabel = when (startTabLabel) {
+                                            "Home" -> "Kartu"
+                                            "Kartu" -> "Dompet"
+                                            else -> "Home"
+                                        }
+                                        infoMessage = "Halaman awal: $startTabLabel"
+                                    }
+                                )
 
                                 HorizontalDivider(color = Color(0xFFF1F3F5))
 
@@ -354,6 +518,10 @@ fun MyFinletApp() {
                                         }
                                     }
                                 }
+
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+
+                                MetricRow("Tentang my finlet", "Make Every Penny my finlet.")
 
                                 OutlinedButton(
                                     onClick = {
@@ -668,6 +836,56 @@ fun MyFinletApp() {
 }
 
 @Composable
+private fun SettingsSectionTitle(title: String) {
+    Text(
+        text = title,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        color = Color(0xFF4B5563),
+        modifier = Modifier.padding(bottom = 6.dp, start = 4.dp)
+    )
+}
+
+@Composable
+private fun SettingsActionRow(
+    title: String,
+    trailingText: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = title,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFF111315)
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = trailingText,
+                fontSize = 13.sp,
+                color = Color(0xFF6B7280)
+            )
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = Color(0xFF9CA3AF),
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
 private fun CategorySummaryRow(
     title: String,
     subtitle: String,
@@ -703,4 +921,4 @@ private fun MetricRow(label: String, value: String) {
         Text(label, color = Color(0xFF6B7280), fontSize = 14.sp)
         Text(value, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     }
-}
+} 
