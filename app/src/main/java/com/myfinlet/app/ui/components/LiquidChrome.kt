@@ -211,7 +211,7 @@ fun DemoModeLiquidBanner(
     ) {
         Surface(
             shape = CircleShape,
-            color = Color.White.copy(alpha = 0.24f),
+            color = Color.White.copy(alpha = 0.26f),
             shadowElevation = 4.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -285,20 +285,11 @@ fun LiquidGlassIos26BottomBar(
 
     var isDragging by remember { mutableStateOf(false) }
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
-    var lastVelocityPx by remember { mutableFloatStateOf(0f) }
+    var lastDeltaPx by remember { mutableFloatStateOf(0f) }
 
-    val pullRatio = (abs(lastVelocityPx) / 24f).coerceIn(0f, 0.25f)
-    val targetScaleX = when {
-        isDragging -> 1.07f + pullRatio * 0.6f
-        else -> 1f
-    }
-    val targetScaleY = when {
-        isDragging -> 1.05f - pullRatio * 0.25f
-        else -> 1f
-    }
-
+    val pullFactor = (abs(lastDeltaPx) / 22f).coerceIn(0f, 0.28f)
     val lensScaleX by animateFloatAsState(
-        targetValue = targetScaleX,
+        targetValue = if (isDragging) 1.14f + pullFactor * 0.5f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -306,7 +297,7 @@ fun LiquidGlassIos26BottomBar(
         label = "liquidLensScaleX"
     )
     val lensScaleY by animateFloatAsState(
-        targetValue = targetScaleY,
+        targetValue = if (isDragging) 1.09f - pullFactor * 0.2f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -322,7 +313,6 @@ fun LiquidGlassIos26BottomBar(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Segmented Liquid Glass Track (bening transparan seperti video & referensi)
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
@@ -330,18 +320,18 @@ fun LiquidGlassIos26BottomBar(
                 .shadow(
                     elevation = 5.dp,
                     shape = CircleShape,
-                    ambientColor = Color.Black.copy(alpha = 0.05f),
-                    spotColor = Color.Black.copy(alpha = 0.08f)
+                    ambientColor = Color.Black.copy(alpha = 0.06f),
+                    spotColor = Color.Black.copy(alpha = 0.09f)
                 )
                 .clip(CircleShape)
-                .background(Color(0xFFD8DCE3).copy(alpha = 0.22f))
+                .background(Color(0xFFD6DADF).copy(alpha = 0.28f))
                 .border(
                     width = 1.2.dp,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.90f),
-                            Color.White.copy(alpha = 0.22f),
-                            Color.White.copy(alpha = 0.78f)
+                            Color.White.copy(alpha = 0.92f),
+                            Color.White.copy(alpha = 0.20f),
+                            Color.White.copy(alpha = 0.80f)
                         )
                     ),
                     shape = CircleShape
@@ -349,25 +339,25 @@ fun LiquidGlassIos26BottomBar(
                 .padding(4.dp)
         ) {
             val totalInnerWidth = maxWidth.coerceAtLeast(120.dp)
-            val activePillWidth = 96.dp.coerceAtMost(totalInnerWidth * 0.45f)
-            val remainingSlots = (tabs.size - 1).coerceAtLeast(1)
-            val inactiveSlotWidth = ((totalInnerWidth - activePillWidth) / remainingSlots).coerceAtLeast(1.dp)
+            val slotWidth = totalInnerWidth / tabs.size
+            val lensWidth = (slotWidth + 14.dp).coerceAtMost(totalInnerWidth * 0.36f)
+            val maxTravelDp = (totalInnerWidth - lensWidth).coerceAtLeast(0.dp)
 
-            val baseTargetOffset = (inactiveSlotWidth * selectedIndex)
-                .coerceAtLeast(0.dp)
-                .coerceAtMost((totalInnerWidth - activePillWidth).coerceAtLeast(0.dp))
+            val baseTargetOffset = if (tabs.size > 1) {
+                ((maxTravelDp * selectedIndex) / (tabs.size - 1)).coerceIn(0.dp, maxTravelDp)
+            } else {
+                0.dp
+            }
 
             val dragOffsetDp = with(density) { dragOffsetPx.toDp() }
-            val rawTargetOffset = if (isDragging) {
-                (baseTargetOffset + dragOffsetDp)
-                    .coerceAtLeast(0.dp)
-                    .coerceAtMost((totalInnerWidth - activePillWidth).coerceAtLeast(0.dp))
+            val currentOffsetDp = if (isDragging) {
+                (baseTargetOffset + dragOffsetDp).coerceIn(0.dp, maxTravelDp)
             } else {
                 baseTargetOffset
             }
 
             val animatedOffset by animateDpAsState(
-                targetValue = rawTargetOffset,
+                targetValue = currentOffsetDp,
                 animationSpec = if (isDragging) {
                     spring(dampingRatio = 1f, stiffness = Spring.StiffnessHigh)
                 } else {
@@ -376,10 +366,10 @@ fun LiquidGlassIos26BottomBar(
                         stiffness = Spring.StiffnessMediumLow
                     )
                 },
-                label = "liquidThumbOffset"
+                label = "liquidLensOffset"
             )
 
-            // Lensa Segmented Liquid Glass Bening dengan Refleksi & Rim Cair
+            // Lensa kaca bening yang meluncur & membesar saat ditekan/digeser
             Box(
                 modifier = Modifier
                     .offset(x = animatedOffset)
@@ -387,7 +377,7 @@ fun LiquidGlassIos26BottomBar(
                         scaleX = lensScaleX
                         scaleY = lensScaleY
                     }
-                    .width(activePillWidth)
+                    .width(lensWidth)
                     .fillMaxHeight()
                     .clip(CircleShape)
             ) {
@@ -396,81 +386,71 @@ fun LiquidGlassIos26BottomBar(
                     val h = size.height
                     val radius = h / 2f
 
-                    // Pusat bening transparan agar konten di belakang terlihat jelas
                     drawRoundRect(
                         brush = Brush.horizontalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.46f),
-                                Color.White.copy(alpha = 0.08f),
-                                Color.White.copy(alpha = 0.08f),
-                                Color.White.copy(alpha = 0.46f)
+                                Color.White.copy(alpha = if (isDragging) 0.58f else 0.44f),
+                                Color.White.copy(alpha = if (isDragging) 0.18f else 0.12f),
+                                Color.White.copy(alpha = if (isDragging) 0.18f else 0.12f),
+                                Color.White.copy(alpha = if (isDragging) 0.58f else 0.44f)
                             )
                         ),
                         size = Size(w, h),
                         cornerRadius = CornerRadius(radius, radius)
                     )
 
-                    // Kilau specular melengkung atas & bawah khas lensa kaca Liquid Glass
                     drawRoundRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.85f),
-                                Color.Transparent,
-                                Color.Transparent,
-                                Color.White.copy(alpha = 0.65f)
+                                Color.White.copy(alpha = 0.95f),
+                                Color.White.copy(alpha = 0.15f),
+                                Color.White.copy(alpha = 0.78f)
                             )
                         ),
                         topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
-                        size = Size((w - 2.dp.toPx()).coerceAtLeast(1f), (h - 2.dp.toPx()).coerceAtLeast(1f)),
+                        size = Size(
+                            (w - 2.dp.toPx()).coerceAtLeast(1f),
+                            (h - 2.dp.toPx()).coerceAtLeast(1f)
+                        ),
                         cornerRadius = CornerRadius(radius, radius),
                         style = Stroke(width = 1.6.dp.toPx())
-                    )
-
-                    // Lingkaran pembiasan tepi kiri-kanan saat lensa ditarik
-                    drawCircle(
-                        color = Color.White.copy(alpha = if (isDragging) 0.28f else 0.14f),
-                        radius = h * 0.45f,
-                        center = Offset(h * 0.42f, h * 0.5f)
-                    )
-                    drawCircle(
-                        color = Color.White.copy(alpha = if (isDragging) 0.28f else 0.14f),
-                        radius = h * 0.45f,
-                        center = Offset((w - h * 0.42f).coerceAtLeast(0f), h * 0.5f)
                     )
                 }
             }
 
+            // Baris slot seragam agar posisi lensa selalu selaras dengan tiap item
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(selectedIndex, totalInnerWidth) {
-                        val maxTravelPx = with(density) { (totalInnerWidth - activePillWidth).toPx() }.coerceAtLeast(1f)
+                    .pointerInput(selectedIndex, totalInnerWidth, lensWidth) {
+                        val maxTravelPx = with(density) { maxTravelDp.toPx() }.coerceAtLeast(1f)
                         val basePx = with(density) { baseTargetOffset.toPx() }
                         detectHorizontalDragGestures(
                             onDragStart = {
                                 isDragging = true
                                 dragOffsetPx = 0f
-                                lastVelocityPx = 0f
+                                lastDeltaPx = 0f
                             },
                             onHorizontalDrag = { change, dragAmount ->
                                 change.consume()
-                                lastVelocityPx = dragAmount
+                                lastDeltaPx = dragAmount
                                 dragOffsetPx = (dragOffsetPx + dragAmount)
                                     .coerceIn(-basePx, maxTravelPx - basePx)
                             },
                             onDragEnd = {
                                 val finalPx = (basePx + dragOffsetPx).coerceIn(0f, maxTravelPx)
-                                val stepPx = (maxTravelPx / remainingSlots).coerceAtLeast(1f)
+                                val steps = (tabs.size - 1).coerceAtLeast(1)
+                                val stepPx = maxTravelPx / steps
                                 val newIndex = (finalPx / stepPx).roundToInt().coerceIn(0, tabs.lastIndex)
                                 isDragging = false
                                 dragOffsetPx = 0f
-                                lastVelocityPx = 0f
+                                lastDeltaPx = 0f
                                 onSelectTab(tabs[newIndex])
                             },
                             onDragCancel = {
                                 isDragging = false
                                 dragOffsetPx = 0f
-                                lastVelocityPx = 0f
+                                lastDeltaPx = 0f
                             }
                         )
                     },
@@ -488,10 +468,7 @@ fun LiquidGlassIos26BottomBar(
 
                     Box(
                         modifier = Modifier
-                            .then(
-                                if (isSelected) Modifier.width(activePillWidth)
-                                else Modifier.weight(1f)
-                            )
+                            .weight(1f)
                             .fillMaxHeight()
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -500,10 +477,9 @@ fun LiquidGlassIos26BottomBar(
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSelected) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.padding(horizontal = 6.dp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
                             ) {
                                 Icon(
                                     imageVector = icon,
@@ -513,7 +489,7 @@ fun LiquidGlassIos26BottomBar(
                                 )
                                 Text(
                                     text = tab.label,
-                                    fontSize = 12.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF111315),
                                     maxLines = 1,
@@ -524,7 +500,7 @@ fun LiquidGlassIos26BottomBar(
                             Icon(
                                 imageVector = icon,
                                 contentDescription = tab.label,
-                                tint = Color(0xFF111315).copy(alpha = 0.85f),
+                                tint = Color(0xFF111315).copy(alpha = 0.80f),
                                 modifier = Modifier.size(21.dp)
                             )
                         }
