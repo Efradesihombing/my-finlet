@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,8 +26,15 @@ import androidx.compose.ui.unit.sp
 import com.myfinlet.app.model.CardCategory
 import com.myfinlet.app.model.CurrencyCode
 import com.myfinlet.app.model.FinletCard
-import java.text.NumberFormat
-import java.util.Locale
+
+fun formatFinletCurrency(amount: Long, currency: CurrencyCode = CurrencyCode.IDR): String {
+    if (currency == CurrencyCode.JPY) {
+        val grouped = amount.toString().reversed().chunked(3).joinToString(".").reversed()
+        return "¥$grouped"
+    }
+    val grouped = amount.toString().reversed().chunked(3).joinToString(".").reversed()
+    return "Rp$grouped,00"
+}
 
 @Composable
 fun FinletCardStack(
@@ -37,8 +43,6 @@ fun FinletCardStack(
     onCardClick: (FinletCard) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val formatter = remember { NumberFormat.getNumberInstance(Locale.US) }
-
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy((-116).dp)
@@ -47,10 +51,8 @@ fun FinletCardStack(
             val isLast = index == cards.lastIndex
             val formattedBalance = if (hideBalance) {
                 "••••••"
-            } else if (card.currency == CurrencyCode.JPY) {
-                "¥${formatter.format(card.availableBalance)}"
             } else {
-                formatter.format(card.availableBalance)
+                formatFinletCurrency(card.availableBalance, card.currency)
             }
 
             Box(
@@ -70,7 +72,6 @@ fun FinletCardStack(
                     )
                     .clickable { onCardClick(card) }
             ) {
-                // Artwork Vektor Khas per Bank / Jenis Kartu
                 CardArtworkOverlay(
                     card = card,
                     modifier = Modifier.fillMaxSize()
@@ -157,7 +158,6 @@ private fun CardArtworkOverlay(
 
         when {
             card.bankOrProvider.contains("BCA", ignoreCase = true) -> {
-                // Lengkungan metalik khas BCA Black / Prioritas
                 drawCircle(
                     color = Color.White.copy(alpha = 0.08f),
                     radius = w * 0.48f,
@@ -170,8 +170,7 @@ private fun CardArtworkOverlay(
                 )
             }
             card.bankOrProvider.contains("DBS", ignoreCase = true) ||
-            card.bankOrProvider.contains("digibank", ignoreCase = true) -> {
-                // Pola geometris pop / multi-currency
+                card.bankOrProvider.contains("digibank", ignoreCase = true) -> {
                 val path = Path().apply {
                     moveTo(w * 0.45f, 0f)
                     lineTo(w, 0f)
@@ -187,7 +186,6 @@ private fun CardArtworkOverlay(
                 )
             }
             card.bankOrProvider.contains("Mandiri", ignoreCase = true) -> {
-                // Pola titik kosmik khas Mandiri World / Bonvoy
                 for (row in 1..5) {
                     for (col in 1..9) {
                         drawCircle(
@@ -199,7 +197,6 @@ private fun CardArtworkOverlay(
                 }
             }
             card.bankOrProvider.contains("BRI", ignoreCase = true) -> {
-                // Aksen emas & lengkung monogram Prioritas
                 drawArc(
                     color = Color(0xFFE6C27A).copy(alpha = 0.18f),
                     startAngle = 180f,
@@ -211,8 +208,7 @@ private fun CardArtworkOverlay(
                 )
             }
             card.bankOrProvider.contains("OCBC", ignoreCase = true) ||
-            card.bankOrProvider.contains("Danamon", ignoreCase = true) -> {
-                // Gelombang kontur halus
+                card.bankOrProvider.contains("Danamon", ignoreCase = true) -> {
                 for (i in 1..4) {
                     drawCircle(
                         color = Color.White.copy(alpha = 0.08f),
@@ -223,7 +219,6 @@ private fun CardArtworkOverlay(
                 }
             }
             else -> {
-                // Pola gelombang cair untuk e-wallet, PayLater, dan tunai
                 val wave = Path().apply {
                     moveTo(0f, h * 0.72f)
                     cubicTo(w * 0.3f, h * 0.45f, w * 0.65f, h * 0.95f, w, h * 0.55f)
@@ -235,7 +230,6 @@ private fun CardArtworkOverlay(
             }
         }
 
-        // Chip EMV untuk kartu non-tunai
         if (!card.isCash && card.category != CardCategory.LAINNYA) {
             val chipX = 22.dp.toPx()
             val chipY = h * 0.54f
