@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -21,11 +22,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.myfinlet.app.data.FinletLocalStorage
 import com.myfinlet.app.model.*
 import com.myfinlet.app.ui.components.*
+import com.myfinlet.app.ui.screens.AnalyticsBudgetScreen
 import com.myfinlet.app.ui.screens.CardStudioScreen
 import com.myfinlet.app.ui.screens.SearchScreen
 import com.myfinlet.app.ui.screens.TransactionSheetScreen
@@ -53,8 +58,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MyFinletApp() {
+    val context = LocalContext.current
+    val storage = remember { FinletLocalStorage(context) }
+    val savedSnapshot = remember { storage.loadSnapshot() }
+
     var bottomTab by remember { mutableStateOf(FinletBottomTab.HOME) }
     var selectedCategory by remember { mutableStateOf(CardCategory.SEMUA) }
+    var showAnalyticsTab by remember { mutableStateOf(false) }
     var hideBalance by remember { mutableStateOf(false) }
     var showDemoBanner by remember { mutableStateOf(false) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
@@ -62,15 +72,34 @@ fun MyFinletApp() {
     var showTransactionSheet by remember { mutableStateOf(false) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
 
+    var streakCount by remember { mutableIntStateOf(savedSnapshot?.streakCount ?: 37) }
+    var jpyToIdrRate by remember { mutableLongStateOf(savedSnapshot?.jpyToIdrRate ?: 105L) }
+    var jpyRateInput by remember { mutableStateOf(jpyToIdrRate.toString()) }
+
     val cardsState = remember {
         mutableStateListOf<FinletCard>().apply {
-            addAll(DemoDataProvider.getDemoCards())
+            addAll(savedSnapshot?.cards ?: DemoDataProvider.getDemoCards())
         }
     }
     val transactionsState = remember {
         mutableStateListOf<FinletTransaction>().apply {
-            addAll(DemoTransactionProvider.getDemoTransactions(cardsState))
+            addAll(savedSnapshot?.transactions ?: DemoTransactionProvider.getDemoTransactions(cardsState))
         }
+    }
+    val budgetsState = remember {
+        mutableStateListOf<CategoryBudget>().apply {
+            addAll(savedSnapshot?.budgets ?: DefaultBudgetsProvider.defaultBudgets())
+        }
+    }
+
+    fun persistNow() {
+        storage.saveSnapshot(
+            cards = cardsState.toList(),
+            transactions = transactionsState.toList(),
+            budgets = budgetsState.toList(),
+            streakCount = streakCount,
+            jpyToIdrRate = jpyToIdrRate
+        )
     }
 
     LaunchedEffect(infoMessage) {
@@ -92,7 +121,7 @@ fun MyFinletApp() {
     val lainnyaCards = cardsState.filter { it.category == CardCategory.LAINNYA }
 
     fun toIdrEquivalent(amount: Long, currency: CurrencyCode): Long =
-        if (currency == CurrencyCode.JPY) amount * 105L else amount
+        if (currency == CurrencyCode.JPY) amount * jpyToIdrRate else amount
 
     val kreditSisa = kreditCards.sumOf { toIdrEquivalent(it.availableBalance, it.currency) }
     val kreditLimit = kreditCards.sumOf { toIdrEquivalent(it.creditLimit, it.currency) }
@@ -125,11 +154,13 @@ fun MyFinletApp() {
             onCardCreated = { newCard ->
                 cardsState.add(0, newCard)
                 selectedCategory = newCard.category
+                showAnalyticsTab = false
                 bottomTab = when (newCard.category) {
                     CardCategory.KREDIT -> FinletBottomTab.CARDS
                     CardCategory.DEBIT, CardCategory.LAINNYA -> FinletBottomTab.WALLET
                     CardCategory.SEMUA -> FinletBottomTab.HOME
                 }
+                persistNow()
                 showCardStudio = false
                 infoMessage = "Kartu ${newCard.bankOrProvider} ditambahkan"
             }
@@ -162,6 +193,8 @@ fun MyFinletApp() {
                 }
 
                 transactionsState.add(0, tx)
+                streakCount += 1
+                persistNow()
                 showTransactionSheet = false
                 infoMessage = "${tx.type.label} tersimpan"
             }
@@ -174,8 +207,25 @@ fun MyFinletApp() {
             .fillMaxSize()
             .background(Color(0xFFF5F6F8))
     ) {
-        when (bottomTab) {
-            FinletBottomTab.SEARCH -> {
+        when {
+            showAnalyticsTab -> {
+                AnalyticsBudgetScreen(
+                    transactions = transactionsState,
+                    budgets = budgetsState,
+                    streakCount = streakCount,
+                    jpyToIdrRate = jpyToIdrRate,
+                    hideBalance = hideBalance,
+                    onUpdateBudgetLimit = { tag, newLimit ->
+                        val idx = budgetsState.indexOfFirst { it.categoryTag == tag }
+                        if (idx >= 0) {
+                            budgetsState[idx] = budgetsState[idx].copy(monthlyLimitIdr = newLimit)
+                            persistNow()
+                            infoMessage = "Anggaran $tag diperbarui"
+                        }
+                    }
+                )
+            }
+            bottomTab == FinletBottomTab.SEARCH -> {
                 SearchScreen(
                     cards = cardsState,
                     transactions = transactionsState,
@@ -184,7 +234,7 @@ fun MyFinletApp() {
                     onOpenTransactionSheet = { showTransactionSheet = true }
                 )
             }
-            FinletBottomTab.SETTINGS -> {
+            bottomTab == FinletBottomTab.SETTINGS -> {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -235,6 +285,59 @@ fun MyFinletApp() {
                                         onCheckedChange = { showDemoBanner = it }
                                     )
                                 }
+
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = "Kurs Multi-Currency (1 JPY ke IDR)",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        OutlinedTextField(
+                                            value = jpyRateInput,
+                                            onValueChange = { jpyRateInput = it.filter { ch -> ch.isDigit() } },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                val parsedRate = jpyRateInput.toLongOrNull()
+                                                if (parsedRate != null && parsedRate > 0L) {
+                                                    jpyToIdrRate = parsedRate
+                                                    persistNow()
+                                                    infoMessage = "Kurs JPY = Rp$parsedRate disimpan"
+                                                }
+                                            }
+                                        ) {
+                                            Text("Simpan", fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = {
+                                        storage.resetToDemo()
+                                        cardsState.clear()
+                                        cardsState.addAll(DemoDataProvider.getDemoCards())
+                                        transactionsState.clear()
+                                        transactionsState.addAll(DemoTransactionProvider.getDemoTransactions(cardsState))
+                                        budgetsState.clear()
+                                        budgetsState.addAll(DefaultBudgetsProvider.defaultBudgets())
+                                        streakCount = 37
+                                        jpyToIdrRate = 105L
+                                        jpyRateInput = "105"
+                                        infoMessage = "Data lokal direset ke demo"
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Reset Data Lokal ke Demo")
+                                }
                             }
                         }
                     }
@@ -281,6 +384,7 @@ fun MyFinletApp() {
                                             text = { Text(cat.title) },
                                             onClick = {
                                                 selectedCategory = cat
+                                                showAnalyticsTab = false
                                                 bottomTab = when (cat) {
                                                     CardCategory.SEMUA -> FinletBottomTab.HOME
                                                     CardCategory.KREDIT -> FinletBottomTab.CARDS
@@ -293,19 +397,45 @@ fun MyFinletApp() {
                                 }
                             }
 
-                            Surface(shape = CircleShape, color = Color.White) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.White,
+                                    modifier = Modifier.clickable { showAnalyticsTab = true }
                                 ) {
-                                    Icon(
-                                        Icons.Default.LocalFireDepartment,
-                                        contentDescription = "Streak",
-                                        tint = Color(0xFF111315),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text("37", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.BarChart,
+                                            contentDescription = "Analitik",
+                                            tint = Color(0xFF523CE8),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text("Budget", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    }
+                                }
+
+                                Surface(shape = CircleShape, color = Color.White) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Default.LocalFireDepartment,
+                                            contentDescription = "Streak",
+                                            tint = Color(0xFF111315),
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = streakCount.toString(),
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -466,6 +596,7 @@ fun MyFinletApp() {
                 selectedTab = bottomTab,
                 onSelectTab = { tab ->
                     bottomTab = tab
+                    showAnalyticsTab = false
                     when (tab) {
                         FinletBottomTab.HOME -> selectedCategory = CardCategory.SEMUA
                         FinletBottomTab.CARDS -> selectedCategory = CardCategory.KREDIT
