@@ -1,5 +1,8 @@
 package com.myfinlet.app.ui.components
 
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -28,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,6 +52,18 @@ enum class FinletBottomTab(val label: String) {
     SETTINGS("Setelan")
 }
 
+private const val LIQUID_LENS_AGSL = """
+    uniform float2 iResolution;
+    uniform float iPull;
+    half4 main(float2 fragCoord) {
+        float2 uv = fragCoord / iResolution;
+        float2 centered = (uv - 0.5) * 2.0;
+        float edge = pow(clamp(length(centered), 0.0, 1.0), 2.4);
+        float2 refractedUv = clamp(uv - centered * edge * (0.045 + iPull * 0.04), 0.001, 0.999);
+        return half4(refractedUv.x * 0.04, refractedUv.y * 0.04, 0.08, 0.06);
+    }
+"""
+
 @Composable
 fun MyFinletTopBar(
     isScrolled: Boolean,
@@ -56,8 +72,8 @@ fun MyFinletTopBar(
     onNotificationClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val containerAlpha = if (isScrolled) 0.34f else 0.72f
-    val blurRadius = if (isScrolled) 12.dp else 0.dp
+    val containerAlpha = if (isScrolled) 0.26f else 0.68f
+    val blurRadius = if (isScrolled) 10.dp else 0.dp
 
     Box(
         modifier = modifier
@@ -72,7 +88,7 @@ fun MyFinletTopBar(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.White.copy(alpha = containerAlpha),
-                            Color.White.copy(alpha = containerAlpha * 0.55f),
+                            Color.White.copy(alpha = containerAlpha * 0.45f),
                             Color.Transparent
                         )
                     )
@@ -151,7 +167,7 @@ fun MyFinletTopBar(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.52f),
+                    color = Color.White.copy(alpha = 0.42f),
                     modifier = Modifier
                         .size(44.dp)
                         .border(1.dp, Color.White.copy(alpha = 0.9f), CircleShape)
@@ -206,8 +222,8 @@ fun DemoModeLiquidBanner(
     ) {
         Surface(
             shape = CircleShape,
-            color = Color.White.copy(alpha = 0.34f),
-            shadowElevation = 6.dp,
+            color = Color.White.copy(alpha = 0.24f),
+            shadowElevation = 4.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .border(
@@ -215,8 +231,8 @@ fun DemoModeLiquidBanner(
                     brush = Brush.verticalGradient(
                         colors = listOf(
                             Color.White.copy(alpha = 0.95f),
-                            Color.White.copy(alpha = 0.22f),
-                            Color.White.copy(alpha = 0.8f)
+                            Color.White.copy(alpha = 0.16f),
+                            Color.White.copy(alpha = 0.85f)
                         )
                     ),
                     shape = CircleShape
@@ -282,26 +298,22 @@ fun LiquidGlassIos26BottomBar(
     var dragOffsetPx by remember { mutableFloatStateOf(0f) }
     var lastVelocityPx by remember { mutableFloatStateOf(0f) }
 
-    // Efek tarikan memanjang horizontal saat ditarik dan sedikit memipih vertikal
-    val pullRatio = (abs(lastVelocityPx) / 28f).coerceIn(0f, 0.22f)
-    val rawScaleX = if (isDragging) 1f + pullRatio else 1f
-    val rawScaleY = if (isDragging) 1f - (pullRatio * 0.45f) else 1f
-
+    val pullRatio = (abs(lastVelocityPx) / 26f).coerceIn(0f, 0.24f)
     val lensScaleX by animateFloatAsState(
-        targetValue = rawScaleX,
+        targetValue = if (isDragging) 1f + pullRatio else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
-        label = "liquidPullX"
+        label = "liquidScaleX"
     )
     val lensScaleY by animateFloatAsState(
-        targetValue = rawScaleY,
+        targetValue = if (isDragging) 1f - (pullRatio * 0.4f) else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
-        label = "liquidPullY"
+        label = "liquidScaleY"
     )
 
     Row(
@@ -312,34 +324,34 @@ fun LiquidGlassIos26BottomBar(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Kapsul Liquid Glass Bening (Clear) dengan Tepi Lensa Cair
+        // Segmented Liquid Glass Track (bening seperti referensi segmented control)
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .height(64.dp)
+                .height(62.dp)
                 .shadow(
-                    elevation = 8.dp,
+                    elevation = 6.dp,
                     shape = CircleShape,
-                    ambientColor = Color.Black.copy(alpha = 0.06f),
-                    spotColor = Color.Black.copy(alpha = 0.10f)
+                    ambientColor = Color.Black.copy(alpha = 0.05f),
+                    spotColor = Color.Black.copy(alpha = 0.08f)
                 )
                 .clip(CircleShape)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.22f),
-                            Color.White.copy(alpha = 0.08f),
-                            Color.White.copy(alpha = 0.20f)
+                            Color.White.copy(alpha = 0.20f),
+                            Color.White.copy(alpha = 0.06f),
+                            Color.White.copy(alpha = 0.16f)
                         )
                     )
                 )
                 .border(
-                    width = 1.5.dp,
+                    width = 1.4.dp,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.96f),
-                            Color.White.copy(alpha = 0.18f),
-                            Color.White.copy(alpha = 0.88f)
+                            Color.White.copy(alpha = 0.95f),
+                            Color.White.copy(alpha = 0.16f),
+                            Color.White.copy(alpha = 0.85f)
                         )
                     ),
                     shape = CircleShape
@@ -347,7 +359,7 @@ fun LiquidGlassIos26BottomBar(
                 .padding(4.dp)
         ) {
             val totalInnerWidth = maxWidth
-            val activePillWidth = 96.dp
+            val activePillWidth = 98.dp
             val inactiveSlotWidth = (totalInnerWidth - activePillWidth) / (tabs.size - 1)
 
             val baseTargetOffset = (inactiveSlotWidth * selectedIndex)
@@ -373,16 +385,26 @@ fun LiquidGlassIos26BottomBar(
                         stiffness = Spring.StiffnessMediumLow
                     )
                 },
-                label = "liquidPillOffset"
+                label = "liquidThumbOffset"
             )
 
-            // Lensa Liquid Glass Bening yang ikut tertarik saat digeser
+            // Thumb / Lensa Liquid Glass Bening yang meluncur & tertarik saat digeser
             Box(
                 modifier = Modifier
                     .offset(x = animatedOffset)
                     .graphicsLayer {
                         scaleX = lensScaleX
                         scaleY = lensScaleY
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && size.width > 0f && size.height > 0f) {
+                            val shader = RuntimeShader(LIQUID_LENS_AGSL).apply {
+                                setFloatUniform("iResolution", size.width, size.height)
+                                setFloatUniform("iPull", pullRatio)
+                            }
+                            renderEffect = RenderEffect.createRuntimeShaderEffect(
+                                shader,
+                                "composable"
+                            ).asComposeRenderEffect()
+                        }
                     }
                     .width(activePillWidth)
                     .fillMaxHeight()
@@ -390,10 +412,10 @@ fun LiquidGlassIos26BottomBar(
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.52f),
-                                Color.White.copy(alpha = 0.16f),
-                                Color.White.copy(alpha = 0.16f),
-                                Color.White.copy(alpha = 0.52f)
+                                Color.White.copy(alpha = 0.45f),
+                                Color.White.copy(alpha = 0.10f),
+                                Color.White.copy(alpha = 0.10f),
+                                Color.White.copy(alpha = 0.45f)
                             )
                         )
                     )
@@ -402,8 +424,8 @@ fun LiquidGlassIos26BottomBar(
                         brush = Brush.verticalGradient(
                             colors = listOf(
                                 Color.White,
-                                Color.White.copy(alpha = 0.22f),
-                                Color.White.copy(alpha = 0.92f)
+                                Color.White.copy(alpha = 0.20f),
+                                Color.White.copy(alpha = 0.90f)
                             )
                         ),
                         shape = CircleShape
@@ -506,9 +528,9 @@ fun LiquidGlassIos26BottomBar(
         // Tombol "+" Ungu Liquid Glass
         Box(
             modifier = Modifier
-                .size(60.dp)
+                .size(58.dp)
                 .shadow(
-                    elevation = 10.dp,
+                    elevation = 8.dp,
                     shape = CircleShape,
                     ambientColor = Color(0xFF5B46F6).copy(alpha = 0.25f),
                     spotColor = Color(0xFF5B46F6).copy(alpha = 0.35f)
@@ -517,8 +539,8 @@ fun LiquidGlassIos26BottomBar(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFF6D59FF).copy(alpha = 0.90f),
-                            Color(0xFF523CE8).copy(alpha = 0.94f)
+                            Color(0xFF6D59FF).copy(alpha = 0.88f),
+                            Color(0xFF523CE8).copy(alpha = 0.92f)
                         )
                     )
                 )
