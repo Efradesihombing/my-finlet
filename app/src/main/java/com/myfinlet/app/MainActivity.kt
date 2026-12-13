@@ -4,9 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,7 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.myfinlet.app.model.CardCategory
 import com.myfinlet.app.model.CurrencyCode
 import com.myfinlet.app.model.DemoDataProvider
-import com.myfinlet.app.ui.components.FinletCardStack
+import com.myfinlet.app.ui.components.*
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -35,7 +37,7 @@ class MainActivity : ComponentActivity() {
                 colorScheme = lightColorScheme(
                     background = Color(0xFFF5F6F8),
                     surface = Color.White,
-                    primary = Color(0xFF111315)
+                    primary = Color(0xFF523CE8)
                 )
             ) {
                 MyFinletApp()
@@ -46,13 +48,20 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MyFinletApp() {
+    var bottomTab by remember { mutableStateOf(FinletBottomTab.HOME) }
     var selectedCategory by remember { mutableStateOf(CardCategory.SEMUA) }
     var hideBalance by remember { mutableStateOf(false) }
-    var demoMode by remember { mutableStateOf(true) }
+    var showDemoBanner by remember { mutableStateOf(false) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
+    var infoMessage by remember { mutableStateOf<String?>(null) }
 
-    val allCards = remember(demoMode) {
-        if (demoMode) DemoDataProvider.getDemoCards() else emptyList()
+    val listState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 12 }
+    }
+
+    val allCards = remember(showDemoBanner) {
+        if (showDemoBanner) DemoDataProvider.getDemoCards() else DemoDataProvider.getDemoCards()
     }
     val formatter = remember { NumberFormat.getNumberInstance(Locale.US) }
 
@@ -60,7 +69,6 @@ fun MyFinletApp() {
     val debitCards = allCards.filter { it.category == CardCategory.DEBIT }
     val lainnyaCards = allCards.filter { it.category == CardCategory.LAINNYA }
 
-    // Konversi sederhana demo: 1 JPY ≈ 105 IDR untuk agregat tampilan
     fun toIdrEquivalent(amount: Long, currency: CurrencyCode): Long =
         if (currency == CurrencyCode.JPY) amount * 105L else amount
 
@@ -82,140 +90,103 @@ fun MyFinletApp() {
         CardCategory.LAINNYA -> lainnyaSisa
     }
 
-    Scaffold(
-        containerColor = Color(0xFFF5F6F8),
-        bottomBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color.White,
-                    shadowElevation = 3.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = if (demoMode) "Data Demo · Datamu aman" else "Mode Data Asli",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Button(
-                            onClick = { demoMode = !demoMode },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF111315),
-                                contentColor = Color.White
-                            ),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
-                        ) {
-                            Text(if (demoMode) "Matikan" else "Nyalakan", fontSize = 12.sp)
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 28.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White,
-                        shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clickable { selectedCategory = CardCategory.KREDIT }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.CreditCard, contentDescription = "Kartu")
-                        }
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White,
-                        shadowElevation = 4.dp,
-                        modifier = Modifier.size(62.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Add, contentDescription = "Tambah", modifier = Modifier.size(28.dp))
-                        }
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White,
-                        shadowElevation = 2.dp,
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clickable { selectedCategory = CardCategory.SEMUA }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.GridView, contentDescription = "Semua")
-                        }
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF5F6F8))
+    ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 18.dp),
-            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = 92.dp,
+                bottom = if (showDemoBanner) 168.dp else 118.dp,
+                start = 18.dp,
+                end = 18.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header Dropdown Kategori + Streak + Home
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box {
-                        Row(
-                            modifier = Modifier.clickable { categoryMenuExpanded = true },
-                            verticalAlignment = Alignment.CenterVertically
+            if (bottomTab == FinletBottomTab.SETTINGS) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Text(
-                                text = selectedCategory.title,
-                                fontSize = 28.sp,
+                                text = "Setelan my finlet",
+                                fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF111315)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Pilih Kategori")
-                        }
-                        DropdownMenu(
-                            expanded = categoryMenuExpanded,
-                            onDismissRequest = { categoryMenuExpanded = false }
-                        ) {
-                            CardCategory.entries.forEach { cat ->
-                                DropdownMenuItem(
-                                    text = { Text(cat.title) },
-                                    onClick = {
-                                        selectedCategory = cat
-                                        categoryMenuExpanded = false
-                                    }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Tampilkan Banner Data Demo",
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF111315)
+                                    )
+                                    Text(
+                                        text = "Menampilkan pill Liquid Glass di bagian bawah layar",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF6B7280)
+                                    )
+                                }
+                                Switch(
+                                    checked = showDemoBanner,
+                                    onCheckedChange = { showDemoBanner = it }
                                 )
                             }
                         }
                     }
-
+                }
+            } else {
+                // Baris Kategori + Streak saja (ikon Home di sebelah kanan streak dihapus)
+                item {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box {
+                            Row(
+                                modifier = Modifier.clickable { categoryMenuExpanded = true },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = selectedCategory.title,
+                                    fontSize = 28.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF111315)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Pilih Kategori")
+                            }
+                            DropdownMenu(
+                                expanded = categoryMenuExpanded,
+                                onDismissRequest = { categoryMenuExpanded = false }
+                            ) {
+                                CardCategory.entries.forEach { cat ->
+                                    DropdownMenuItem(
+                                        text = { Text(cat.title) },
+                                        onClick = {
+                                            selectedCategory = cat
+                                            categoryMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
                         Surface(shape = CircleShape, color = Color.White) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -225,134 +196,181 @@ fun MyFinletApp() {
                                 Icon(
                                     Icons.Default.LocalFireDepartment,
                                     contentDescription = "Streak",
+                                    tint = Color(0xFF111315),
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text("37", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
                         }
-                        Surface(
-                            shape = CircleShape,
-                            color = Color.White,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clickable { selectedCategory = CardCategory.SEMUA }
+                    }
+                }
+
+                // Kartu Ringkasan Utama
+                item {
+                    Card(
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Home, contentDescription = "Beranda", modifier = Modifier.size(18.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Sisa", fontSize = 14.sp, color = Color(0xFF6B7280))
+                                IconButton(onClick = { hideBalance = !hideBalance }) {
+                                    Icon(
+                                        imageVector = if (hideBalance) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                        contentDescription = "Sembunyikan saldo",
+                                        tint = Color(0xFF6B7280)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = if (hideBalance) "••••••••" else formatter.format(headerSisa),
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF111315)
+                            )
+
+                            HorizontalDivider(color = Color(0xFFF1F3F5))
+
+                            when (selectedCategory) {
+                                CardCategory.SEMUA -> {
+                                    CategorySummaryRow(
+                                        title = "Kredit",
+                                        subtitle = "${kreditCards.size} kartu",
+                                        amount = if (hideBalance) "••••••" else formatter.format(kreditSisa),
+                                        subAmount = "sisa · $kreditPct% terpakai",
+                                        onClick = { selectedCategory = CardCategory.KREDIT }
+                                    )
+                                    CategorySummaryRow(
+                                        title = "Debit",
+                                        subtitle = "${debitCards.size} kartu",
+                                        amount = if (hideBalance) "••••••" else formatter.format(debitSisa),
+                                        subAmount = "saldo",
+                                        onClick = { selectedCategory = CardCategory.DEBIT }
+                                    )
+                                    CategorySummaryRow(
+                                        title = "Lainnya",
+                                        subtitle = "Pinjaman, PayLater, tunai",
+                                        amount = if (hideBalance) "••••••" else formatter.format(lainnyaSisa),
+                                        subAmount = "sisa",
+                                        onClick = { selectedCategory = CardCategory.LAINNYA }
+                                    )
+                                }
+                                CardCategory.KREDIT -> {
+                                    MetricRow("Total limit", if (hideBalance) "••••••" else formatter.format(kreditLimit))
+                                    MetricRow("Terpakai ($kreditPct%)", if (hideBalance) "••••••" else formatter.format(kreditTerpakai))
+                                }
+                                CardCategory.DEBIT -> {
+                                    MetricRow("Rupiah Indonesia", if (hideBalance) "••••••" else "73,355,606")
+                                    MetricRow("Yen Jepang", if (hideBalance) "••••••" else "¥14,660")
+                                }
+                                CardCategory.LAINNYA -> {
+                                    MetricRow("Total limit", if (hideBalance) "••••••" else formatter.format(lainnyaLimit))
+                                    MetricRow("Terpakai ($lainnyaPct%)", if (hideBalance) "••••••" else formatter.format(lainnyaTerpakai))
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Kartu Ringkasan Utama
-            item {
-                Card(
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
+                // Tumpukan Kartu
+                val displayedCards = when (selectedCategory) {
+                    CardCategory.SEMUA -> kreditCards
+                    CardCategory.KREDIT -> kreditCards
+                    CardCategory.DEBIT -> debitCards
+                    CardCategory.LAINNYA -> lainnyaCards
+                }
+
+                if (displayedCards.isNotEmpty()) {
+                    item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Sisa", fontSize = 14.sp, color = Color(0xFF6B7280))
-                            IconButton(onClick = { hideBalance = !hideBalance }) {
-                                Icon(
-                                    imageVector = if (hideBalance) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                                    contentDescription = "Sembunyikan saldo",
-                                    tint = Color(0xFF6B7280)
-                                )
-                            }
+                            Text(
+                                text = if (selectedCategory == CardCategory.SEMUA) "Kredit" else selectedCategory.title,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                text = "${displayedCards.size} kartu",
+                                color = Color(0xFF6B7280),
+                                fontSize = 13.sp
+                            )
                         }
-                        Text(
-                            text = if (hideBalance) "••••••••" else formatter.format(headerSisa),
-                            fontSize = 34.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF111315)
+                    }
+                    item {
+                        FinletCardStack(
+                            cards = displayedCards,
+                            hideBalance = hideBalance,
+                            onCardClick = { card ->
+                                infoMessage = "${card.bankOrProvider} · ${card.cardName}"
+                            }
                         )
-
-                        HorizontalDivider(color = Color(0xFFF1F3F5))
-
-                        when (selectedCategory) {
-                            CardCategory.SEMUA -> {
-                                CategorySummaryRow(
-                                    title = "Kredit",
-                                    subtitle = "${kreditCards.size} kartu",
-                                    amount = if (hideBalance) "••••••" else formatter.format(kreditSisa),
-                                    subAmount = "sisa · $kreditPct% terpakai",
-                                    onClick = { selectedCategory = CardCategory.KREDIT }
-                                )
-                                CategorySummaryRow(
-                                    title = "Debit",
-                                    subtitle = "${debitCards.size} kartu",
-                                    amount = if (hideBalance) "••••••" else formatter.format(debitSisa),
-                                    subAmount = "saldo",
-                                    onClick = { selectedCategory = CardCategory.DEBIT }
-                                )
-                                CategorySummaryRow(
-                                    title = "Lainnya",
-                                    subtitle = "Pinjaman, PayLater, tunai",
-                                    amount = if (hideBalance) "••••••" else formatter.format(lainnyaSisa),
-                                    subAmount = "sisa",
-                                    onClick = { selectedCategory = CardCategory.LAINNYA }
-                                )
-                            }
-                            CardCategory.KREDIT -> {
-                                MetricRow("Total limit", if (hideBalance) "••••••" else formatter.format(kreditLimit))
-                                MetricRow("Terpakai ($kreditPct%)", if (hideBalance) "••••••" else formatter.format(kreditTerpakai))
-                            }
-                            CardCategory.DEBIT -> {
-                                MetricRow("Rupiah Indonesia", if (hideBalance) "••••••" else "73,355,606")
-                                MetricRow("Yen Jepang", if (hideBalance) "••••••" else "¥14,660")
-                            }
-                            CardCategory.LAINNYA -> {
-                                MetricRow("Total limit", if (hideBalance) "••••••" else formatter.format(lainnyaLimit))
-                                MetricRow("Terpakai ($lainnyaPct%)", if (hideBalance) "••••••" else formatter.format(lainnyaTerpakai))
-                            }
-                        }
                     }
                 }
             }
+        }
 
-            // Tumpukan Kartu
-            val displayedCards = when (selectedCategory) {
-                CardCategory.SEMUA -> kreditCards
-                CardCategory.KREDIT -> kreditCards
-                CardCategory.DEBIT -> debitCards
-                CardCategory.LAINNYA -> lainnyaCards
-            }
+        // Top Bar Mengambang + Efek Blur & Transparan saat di-scroll
+        MyFinletTopBar(
+            isScrolled = isScrolled,
+            onProfileClick = { infoMessage = "Profil Efrade · myfinlet" },
+            onNotificationClick = { infoMessage = "Tidak ada notifikasi baru" },
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
 
-            if (displayedCards.isNotEmpty()) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = if (selectedCategory == CardCategory.SEMUA) "Kredit" else selectedCategory.title,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
-                        Text(
-                            text = "${displayedCards.size} kartu",
-                            color = Color(0xFF6B7280),
-                            fontSize = 13.sp
-                        )
+        // Banner Data Demo + Bottom Navigation Liquid Glass iOS 26
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            DemoModeLiquidBanner(
+                visible = showDemoBanner,
+                onTurnOff = { showDemoBanner = false },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
+            LiquidGlassIos26BottomBar(
+                selectedTab = bottomTab,
+                onSelectTab = { tab ->
+                    bottomTab = tab
+                    when (tab) {
+                        FinletBottomTab.HOME -> selectedCategory = CardCategory.SEMUA
+                        FinletBottomTab.CARDS -> selectedCategory = CardCategory.KREDIT
+                        FinletBottomTab.WALLET -> selectedCategory = CardCategory.DEBIT
+                        FinletBottomTab.SEARCH -> infoMessage = "Pencarian kartu & transaksi siap di tahap berikutnya"
+                        FinletBottomTab.SETTINGS -> Unit
                     }
-                }
-                item {
-                    FinletCardStack(
-                        cards = displayedCards,
-                        hideBalance = hideBalance,
-                        onCardClick = { /* Tahap 4 & 5: Detail kartu & transaksi */ }
-                    )
-                }
+                },
+                onAddClick = { infoMessage = "Menu tambah transaksi & kartu siap di tahap berikutnya" }
+            )
+        }
+
+        infoMessage?.let { msg ->
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFF111315).copy(alpha = 0.9f),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 68.dp)
+                    .clickable { infoMessage = null }
+            ) {
+                Text(
+                    text = msg,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
             }
         }
     }
