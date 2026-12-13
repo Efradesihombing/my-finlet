@@ -32,11 +32,6 @@ import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
-private fun formatRupiahExact(amount: Long): String {
-    val nf = NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID"))
-    return "Rp${nf.format(amount)},00"
-}
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,8 +71,8 @@ fun MyFinletApp() {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 10 }
     }
 
-    val allCards = remember { DemoDataProvider.getDemoCards() }
     val formatter = remember { NumberFormat.getNumberInstance(Locale.US) }
+    val allCards = remember { DemoDataProvider.getDemoCards() }
 
     val kreditCards = allCards.filter { it.category == CardCategory.KREDIT }
     val debitCards = allCards.filter { it.category == CardCategory.DEBIT }
@@ -92,13 +87,23 @@ fun MyFinletApp() {
     val kreditPct = if (kreditLimit > 0) ((kreditTerpakai * 100) / kreditLimit).toInt() else 0
 
     val debitSisa = debitCards.sumOf { toIdrEquivalent(it.availableBalance, it.currency) }
+    val debitIdrTotal = debitCards
+        .filter { it.currency == CurrencyCode.IDR }
+        .sumOf { it.availableBalance }
+    val debitJpyTotal = debitCards
+        .filter { it.currency == CurrencyCode.JPY }
+        .sumOf { it.availableBalance }
+
     val lainnyaSisa = lainnyaCards.sumOf { toIdrEquivalent(it.availableBalance, it.currency) }
     val lainnyaLimit = lainnyaCards.sumOf { toIdrEquivalent(it.creditLimit, it.currency) }
     val lainnyaTerpakai = (lainnyaLimit - lainnyaSisa).coerceAtLeast(0L)
     val lainnyaPct = if (lainnyaLimit > 0) ((lainnyaTerpakai * 100) / lainnyaLimit).toInt() else 0
 
-    val featuredAmountText = remember(hideBalance) {
-        if (hideBalance) "••••••••••••" else formatRupiahExact(123_456_789L)
+    val headerSisa = when (selectedCategory) {
+        CardCategory.SEMUA -> kreditSisa + debitSisa + lainnyaSisa
+        CardCategory.KREDIT -> kreditSisa
+        CardCategory.DEBIT -> debitSisa
+        CardCategory.LAINNYA -> lainnyaSisa
     }
 
     Box(
@@ -245,8 +250,8 @@ fun MyFinletApp() {
                                 }
                             }
                             Text(
-                                text = featuredAmountText,
-                                fontSize = 30.sp,
+                                text = if (hideBalance) "••••••••" else formatFinletAmount(headerSisa, CurrencyCode.IDR, formatter),
+                                fontSize = 34.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF111315)
                             )
@@ -258,7 +263,7 @@ fun MyFinletApp() {
                                     CategorySummaryRow(
                                         title = "Kredit",
                                         subtitle = "${kreditCards.size} kartu",
-                                        amount = if (hideBalance) "••••••" else formatter.format(kreditSisa),
+                                        amount = if (hideBalance) "••••••" else formatFinletAmount(kreditSisa, CurrencyCode.IDR, formatter),
                                         subAmount = "sisa · $kreditPct% terpakai",
                                         onClick = {
                                             selectedCategory = CardCategory.KREDIT
@@ -268,7 +273,7 @@ fun MyFinletApp() {
                                     CategorySummaryRow(
                                         title = "Debit",
                                         subtitle = "${debitCards.size} kartu",
-                                        amount = if (hideBalance) "••••••" else formatter.format(debitSisa),
+                                        amount = if (hideBalance) "••••••" else formatFinletAmount(debitSisa, CurrencyCode.IDR, formatter),
                                         subAmount = "saldo",
                                         onClick = {
                                             selectedCategory = CardCategory.DEBIT
@@ -278,7 +283,7 @@ fun MyFinletApp() {
                                     CategorySummaryRow(
                                         title = "Lainnya",
                                         subtitle = "Pinjaman, PayLater, tunai",
-                                        amount = if (hideBalance) "••••••" else formatter.format(lainnyaSisa),
+                                        amount = if (hideBalance) "••••••" else formatFinletAmount(lainnyaSisa, CurrencyCode.IDR, formatter),
                                         subAmount = "sisa",
                                         onClick = {
                                             selectedCategory = CardCategory.LAINNYA
@@ -287,16 +292,16 @@ fun MyFinletApp() {
                                     )
                                 }
                                 CardCategory.KREDIT -> {
-                                    MetricRow("Total limit", if (hideBalance) "••••••" else formatter.format(kreditLimit))
-                                    MetricRow("Terpakai ($kreditPct%)", if (hideBalance) "••••••" else formatter.format(kreditTerpakai))
+                                    MetricRow("Total limit", if (hideBalance) "••••••" else formatFinletAmount(kreditLimit, CurrencyCode.IDR, formatter))
+                                    MetricRow("Terpakai ($kreditPct%)", if (hideBalance) "••••••" else formatFinletAmount(kreditTerpakai, CurrencyCode.IDR, formatter))
                                 }
                                 CardCategory.DEBIT -> {
-                                    MetricRow("Rupiah Indonesia", if (hideBalance) "••••••" else "73,355,606")
-                                    MetricRow("Yen Jepang", if (hideBalance) "••••••" else "¥14,660")
+                                    MetricRow("Rupiah Indonesia", if (hideBalance) "••••••" else formatFinletAmount(debitIdrTotal, CurrencyCode.IDR, formatter))
+                                    MetricRow("Yen Jepang", if (hideBalance) "••••••" else formatFinletAmount(debitJpyTotal, CurrencyCode.JPY, formatter))
                                 }
                                 CardCategory.LAINNYA -> {
-                                    MetricRow("Total limit", if (hideBalance) "••••••" else formatter.format(lainnyaLimit))
-                                    MetricRow("Terpakai ($lainnyaPct%)", if (hideBalance) "••••••" else formatter.format(lainnyaTerpakai))
+                                    MetricRow("Total limit", if (hideBalance) "••••••" else formatFinletAmount(lainnyaLimit, CurrencyCode.IDR, formatter))
+                                    MetricRow("Terpakai ($lainnyaPct%)", if (hideBalance) "••••••" else formatFinletAmount(lainnyaTerpakai, CurrencyCode.IDR, formatter))
                                 }
                             }
                         }
@@ -446,4 +451,4 @@ private fun MetricRow(label: String, value: String) {
         Text(label, color = Color(0xFF6B7280), fontSize = 14.sp)
         Text(value, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     }
-} 
+}
