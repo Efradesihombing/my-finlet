@@ -32,6 +32,11 @@ import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
+private fun formatRupiahExact(amount: Long): String {
+    val nf = NumberFormat.getNumberInstance(Locale.forLanguageTag("id-ID"))
+    return "Rp${nf.format(amount)},00"
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,7 +64,6 @@ fun MyFinletApp() {
     var categoryMenuExpanded by remember { mutableStateOf(false) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
 
-    // Notifikasi pil hitam hilang otomatis kurang dari 1 detik (850 ms)
     LaunchedEffect(infoMessage) {
         if (infoMessage != null) {
             delay(850L)
@@ -93,11 +97,8 @@ fun MyFinletApp() {
     val lainnyaTerpakai = (lainnyaLimit - lainnyaSisa).coerceAtLeast(0L)
     val lainnyaPct = if (lainnyaLimit > 0) ((lainnyaTerpakai * 100) / lainnyaLimit).toInt() else 0
 
-    val headerSisa = when (selectedCategory) {
-        CardCategory.SEMUA -> kreditSisa + debitSisa + lainnyaSisa
-        CardCategory.KREDIT -> kreditSisa
-        CardCategory.DEBIT -> debitSisa
-        CardCategory.LAINNYA -> lainnyaSisa
+    val featuredAmountText = remember(hideBalance) {
+        if (hideBalance) "••••••••••••" else formatRupiahExact(123_456_789L)
     }
 
     Box(
@@ -160,7 +161,6 @@ fun MyFinletApp() {
                     }
                 }
             } else {
-                // Baris Kategori + Streak (berjarak lega di bawah Top Bar)
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -220,7 +220,6 @@ fun MyFinletApp() {
                     }
                 }
 
-                // Kartu Ringkasan Sesuai Tab Aktif (Home vs Kartu vs Dompet)
                 item {
                     Card(
                         shape = RoundedCornerShape(24.dp),
@@ -246,8 +245,8 @@ fun MyFinletApp() {
                                 }
                             }
                             Text(
-                                text = if (hideBalance) "••••••••" else formatter.format(headerSisa),
-                                fontSize = 34.sp,
+                                text = featuredAmountText,
+                                fontSize = 30.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color(0xFF111315)
                             )
@@ -304,7 +303,6 @@ fun MyFinletApp() {
                     }
                 }
 
-                // Tumpukan Kartu Berbeda Sesuai Halaman (Home: 3 kartu ringkasan; Kartu: 7 Kredit; Dompet: 5 Debit + 4 Lainnya)
                 val displayedCards = when (selectedCategory) {
                     CardCategory.SEMUA -> listOfNotNull(
                         kreditCards.firstOrNull(),
@@ -354,7 +352,6 @@ fun MyFinletApp() {
             }
         }
 
-        // Top Bar Mengambang + Efek Blur & Transparan
         MyFinletTopBar(
             isScrolled = isScrolled,
             onProfileClick = { infoMessage = "Profil Efrade · myfinlet" },
@@ -362,7 +359,6 @@ fun MyFinletApp() {
             modifier = Modifier.align(Alignment.TopCenter)
         )
 
-        // Banner Data Demo + Bottom Navigation Liquid Glass iOS 26
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -390,7 +386,6 @@ fun MyFinletApp() {
             )
         }
 
-        // Pil Notifikasi Otomatis Menghilang (< 1 Detik)
         AnimatedVisibility(
             visible = infoMessage != null,
             enter = fadeIn(),
