@@ -94,6 +94,9 @@ fun MyFinletApp() {
     var pinDraftInput by remember { mutableStateOf(savedSnapshot?.appLockPin ?: "") }
     var isUnlocked by remember { mutableStateOf(!(savedSnapshot?.appLockEnabled ?: false)) }
 
+    var dailyReminderEnabled by remember { mutableStateOf(true) }
+    var monthlyBudgetReminderEnabled by remember { mutableStateOf(true) }
+
     var startTabLabel by remember { mutableStateOf(initialStartTab) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
 
@@ -192,6 +195,7 @@ fun MyFinletApp() {
     }
 
     fun checkBudgetAlert(categoryTag: String) {
+        if (!monthlyBudgetReminderEnabled) return
         val budget = budgetsState.firstOrNull { it.categoryTag.equals(categoryTag, ignoreCase = true) } ?: return
         if (budget.monthlyLimitIdr <= 0L) return
         val spentIdr = transactionsState
@@ -682,6 +686,80 @@ fun MyFinletApp() {
                                     trailingText = "Panduan",
                                     onClick = {
                                         infoMessage = "Geser lensa bawah, tekan + untuk transaksi, atau buka Card Studio"
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        SettingsSectionTitle("Pengingat & Notifikasi")
+                        Card(
+                            shape = RoundedCornerShape(22.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Pengingat Catat Harian", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            if (dailyReminderEnabled) "Aktif · Menjaga streak pencatatan" else "Nonaktif",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF6B7280)
+                                        )
+                                    }
+                                    Switch(
+                                        checked = dailyReminderEnabled,
+                                        onCheckedChange = {
+                                            dailyReminderEnabled = it
+                                            infoMessage = if (it) "Pengingat harian aktif" else "Pengingat harian nonaktif"
+                                        }
+                                    )
+                                }
+
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Peringatan Anggaran Bulanan", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            if (monthlyBudgetReminderEnabled) "Aktif saat pengeluaran menyentuh 80%" else "Nonaktif",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF6B7280)
+                                        )
+                                    }
+                                    Switch(
+                                        checked = monthlyBudgetReminderEnabled,
+                                        onCheckedChange = {
+                                            monthlyBudgetReminderEnabled = it
+                                            infoMessage = if (it) "Peringatan anggaran aktif" else "Peringatan anggaran nonaktif"
+                                        }
+                                    )
+                                }
+
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+
+                                SettingsActionRow(
+                                    title = "Kirim Uji Coba Notifikasi",
+                                    trailingText = "Uji",
+                                    onClick = {
+                                        pushNotification(
+                                            title = "Uji Coba Pengingat my finlet",
+                                            detail = "Notifikasi terjadwal dan peringatan anggaran siap diuji."
+                                        )
+                                        infoMessage = "Notifikasi uji coba ditambahkan"
                                     }
                                 )
                             }
