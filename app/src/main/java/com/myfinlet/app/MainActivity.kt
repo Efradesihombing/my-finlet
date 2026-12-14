@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myfinlet.app.data.FinletLocalStorage
@@ -56,13 +57,37 @@ fun MyFinletApp() {
     val storage = remember { FinletLocalStorage(context) }
     val savedSnapshot = remember { storage.loadSnapshot() }
 
-    var bottomTab by remember { mutableStateOf(FinletBottomTab.HOME) }
-    var selectedCategory by remember { mutableStateOf(CardCategory.SEMUA) }
+    val initialStartTab = remember(savedSnapshot) { savedSnapshot?.startTab ?: "Home" }
+
+    var bottomTab by remember {
+        mutableStateOf(
+            when (initialStartTab) {
+                "Kartu" -> FinletBottomTab.CARDS
+                "Dompet" -> FinletBottomTab.WALLET
+                else -> FinletBottomTab.HOME
+            }
+        )
+    }
+    var selectedCategory by remember {
+        mutableStateOf(
+            when (initialStartTab) {
+                "Kartu" -> CardCategory.KREDIT
+                "Dompet" -> CardCategory.DEBIT
+                else -> CardCategory.SEMUA
+            }
+        )
+    }
+
     var showAnalyticsTab by remember { mutableStateOf(false) }
     var hideBalance by remember { mutableStateOf(false) }
     var showDemoBanner by remember { mutableStateOf(false) }
-    var appLockEnabled by remember { mutableStateOf(false) }
-    var startTabLabel by remember { mutableStateOf("Home") }
+
+    var appLockEnabled by remember { mutableStateOf(savedSnapshot?.appLockEnabled ?: false) }
+    var appLockPin by remember { mutableStateOf(savedSnapshot?.appLockPin ?: "") }
+    var pinDraftInput by remember { mutableStateOf(savedSnapshot?.appLockPin ?: "") }
+    var isUnlocked by remember { mutableStateOf(!(savedSnapshot?.appLockEnabled ?: false)) }
+
+    var startTabLabel by remember { mutableStateOf(initialStartTab) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
 
     var showCardStudio by remember { mutableStateOf(false) }
@@ -70,6 +95,7 @@ fun MyFinletApp() {
     var showLoginScreen by remember { mutableStateOf(false) }
     var showProfileScreen by remember { mutableStateOf(false) }
     var showNotificationsScreen by remember { mutableStateOf(false) }
+    var showDataManageScreen by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
     var backupTextInput by remember { mutableStateOf("") }
     var infoMessage by remember { mutableStateOf<String?>(null) }
@@ -89,7 +115,6 @@ fun MyFinletApp() {
     var jpyToIdrRate by remember { mutableLongStateOf(savedSnapshot?.jpyToIdrRate ?: 105L) }
     var jpyRateInput by remember { mutableStateOf(jpyToIdrRate.toString()) }
 
-    // Awal masuk aplikasi polosan untuk user (0 kartu), baru terisi saat user menambah kartu atau mengaktifkan Akun Demo
     val cardsState = remember {
         mutableStateListOf<FinletCard>().apply {
             if (savedSnapshot != null && savedSnapshot.cards.isNotEmpty()) {
@@ -107,6 +132,11 @@ fun MyFinletApp() {
     val budgetsState = remember {
         mutableStateListOf<CategoryBudget>().apply {
             addAll(savedSnapshot?.budgets ?: DefaultBudgetsProvider.defaultBudgets())
+        }
+    }
+    val categoriesState = remember {
+        mutableStateListOf<String>().apply {
+            addAll(savedSnapshot?.customCategories ?: DefaultBudgetsProvider.defaultCategories())
         }
     }
     val notificationsState = remember {
@@ -130,6 +160,35 @@ fun MyFinletApp() {
         )
     }
 
+    fun persistNow() {
+        storage.saveSnapshot(
+            cards = cardsState.toList(),
+            transactions = transactionsState.toList(),
+            budgets = budgetsState.toList(),
+            streakCount = streakCount,
+            jpyToIdrRate = jpyToIdrRate,
+            appLockEnabled = appLockEnabled,
+            appLockPin = appLockPin,
+            startTab = startTabLabel,
+            customCategories = categoriesState.toList()
+        )
+    }
+
+    fun checkBudgetAlert(categoryTag: String) {
+        val budget = budgetsState.firstOrNull { it.categoryTag.equals(categoryTag, ignoreCase = true) } ?: return
+        if (budget.monthlyLimitIdr <= 0L) return
+        val spentIdr = transactionsState
+            .filter { it.type == TransactionType.PENGELUARAN && it.categoryTag.equals(categoryTag, ignoreCase = true) }
+            .sumOf { if (it.currency == CurrencyCode.JPY) it.amount * jpyToIdrRate else it.amount }
+        val pct = (spentIdr * 100) / budget.monthlyLimitIdr
+        if (pct >= 80L) {
+            pushNotification(
+                title = "Peringatan Anggaran ${budget.categoryTag}",
+                detail = "Pengeluaran kategori ${budget.categoryTag} sudah mencapai $pct% dari batas bulanan."
+            )
+        }
+    }
+
     fun applyDemoAccount(enableDemo: Boolean) {
         profile = profile.copy(isDemoAccount = enableDemo)
         showDemoBanner = enableDemo
@@ -140,41 +199,32 @@ fun MyFinletApp() {
             transactionsState.clear()
             transactionsState.addAll(DemoTransactionProvider.getDemoTransactions(demoCards))
             streakCount = 37
-            storage.saveSnapshot(
-                cards = cardsState.toList(),
-                transactions = transactionsState.toList(),
-                budgets = budgetsState.toList(),
-                streakCount = streakCount,
-                jpyToIdrRate = jpyToIdrRate
-            )
+            persistNow()
             pushNotification("Akun Demo Aktif", "Seluruh kartu & transaksi contoh telah dimuat.")
             infoMessage = "Akun Demo diaktifkan"
         } else {
-            storage.resetToDemo()
             cardsState.clear()
             transactionsState.clear()
             streakCount = 0
+            persistNow()
             pushNotification("Akun Demo Dinonaktifkan", "Tampilan dikosongkan untuk data pribadimu.")
             infoMessage = "Akun Demo dimatikan"
         }
     }
 
-    fun persistNow() {
-        storage.saveSnapshot(
-            cards = cardsState.toList(),
-            transactions = transactionsState.toList(),
-            budgets = budgetsState.toList(),
-            streakCount = streakCount,
-            jpyToIdrRate = jpyToIdrRate
-        )
-    }
-
-    // Langsung hilang tanpa animasi mengecil
     LaunchedEffect(infoMessage) {
         if (infoMessage != null) {
             delay(1100L)
             infoMessage = null
         }
+    }
+
+    if (appLockEnabled && !isUnlocked) {
+        AppLockScreen(
+            expectedPin = appLockPin,
+            onUnlocked = { isUnlocked = true }
+        )
+        return
     }
 
     val listState = rememberLazyListState()
@@ -219,19 +269,19 @@ fun MyFinletApp() {
     if (showBackupDialog) {
         AlertDialog(
             onDismissRequest = { showBackupDialog = false },
-            title = { Text("Ekspor & Impor JSON", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+            title = { Text("Ekspor & Impor Snapshot JSON", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Salin teks JSON kartu di bawah untuk backup, atau tempel JSON kartu untuk memulihkan.",
+                        text = "Berisi seluruh kartu, transaksi, anggaran, kategori, streak, dan kurs.",
                         fontSize = 12.sp,
                         color = Color(0xFF6B7280)
                     )
                     OutlinedTextField(
                         value = backupTextInput,
                         onValueChange = { backupTextInput = it },
-                        minLines = 4,
-                        maxLines = 8,
+                        minLines = 5,
+                        maxLines = 9,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -239,19 +289,33 @@ fun MyFinletApp() {
             confirmButton = {
                 Button(
                     onClick = {
-                        val imported = FinletJsonCodec.decodeCards(backupTextInput)
-                        if (imported != null && imported.isNotEmpty()) {
+                        val imported = FinletJsonCodec.decodeSnapshot(backupTextInput)
+                        if (imported != null) {
                             cardsState.clear()
-                            cardsState.addAll(imported)
+                            cardsState.addAll(imported.cards)
+                            transactionsState.clear()
+                            transactionsState.addAll(imported.transactions)
+                            budgetsState.clear()
+                            budgetsState.addAll(imported.budgets)
+                            categoriesState.clear()
+                            categoriesState.addAll(imported.customCategories)
+                            streakCount = imported.streakCount
+                            jpyToIdrRate = imported.jpyToIdrRate
+                            jpyRateInput = imported.jpyToIdrRate.toString()
+                            appLockEnabled = imported.appLockEnabled
+                            appLockPin = imported.appLockPin
+                            pinDraftInput = imported.appLockPin
+                            startTabLabel = imported.startTab
                             persistNow()
                             showBackupDialog = false
-                            infoMessage = "Data kartu berhasil diimpor (${imported.size} kartu)"
+                            pushNotification("Backup Dipulihkan", "Seluruh data snapshot JSON berhasil dimuat.")
+                            infoMessage = "Snapshot JSON berhasil diimpor"
                         } else {
-                            infoMessage = "Format JSON tidak valid"
+                            infoMessage = "Format JSON snapshot tidak valid"
                         }
                     }
                 ) {
-                    Text("Impor")
+                    Text("Impor Semua")
                 }
             },
             dismissButton = {
@@ -260,6 +324,50 @@ fun MyFinletApp() {
                 }
             }
         )
+    }
+
+    if (showDataManageScreen) {
+        DataManagementScreen(
+            categories = categoriesState,
+            cards = cardsState,
+            transactions = transactionsState,
+            onDismiss = { showDataManageScreen = false },
+            onAddCategory = { newCat ->
+                if (categoriesState.none { it.equals(newCat, ignoreCase = true) }) {
+                    categoriesState.add(newCat)
+                    if (budgetsState.none { it.categoryTag.equals(newCat, ignoreCase = true) }) {
+                        budgetsState.add(CategoryBudget(newCat, 1_500_000L))
+                    }
+                    persistNow()
+                    infoMessage = "Kategori $newCat ditambahkan"
+                }
+            },
+            onRemoveCategory = { cat ->
+                categoriesState.removeAll { it.equals(cat, ignoreCase = true) }
+                budgetsState.removeAll { it.categoryTag.equals(cat, ignoreCase = true) }
+                persistNow()
+                infoMessage = "Kategori $cat dihapus"
+            },
+            onUpdateCardBalance = { cardId, newBalance ->
+                val idx = cardsState.indexOfFirst { it.id == cardId }
+                if (idx >= 0) {
+                    cardsState[idx] = cardsState[idx].copy(availableBalance = newBalance)
+                    persistNow()
+                    infoMessage = "Saldo kartu diperbarui"
+                }
+            },
+            onDeleteCard = { cardId ->
+                cardsState.removeAll { it.id == cardId }
+                persistNow()
+                infoMessage = "Kartu dihapus"
+            },
+            onDeleteTransaction = { txId ->
+                transactionsState.removeAll { it.id == txId }
+                persistNow()
+                infoMessage = "Transaksi dihapus"
+            }
+        )
+        return
     }
 
     if (showLoginScreen) {
@@ -387,6 +495,9 @@ fun MyFinletApp() {
                 persistNow()
                 showTransactionSheet = false
                 pushNotification("${tx.type.label} Tercatat", "${tx.title} · ${formatFinletAmount(tx.amount, tx.currency, formatter)}")
+                if (tx.type == TransactionType.PENGELUARAN) {
+                    checkBudgetAlert(tx.categoryTag)
+                }
                 infoMessage = "${tx.type.label} tersimpan"
             }
         )
@@ -522,7 +633,7 @@ fun MyFinletApp() {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Kunci Aplikasi", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Kunci Aplikasi (PIN)", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                         Text(
                                             if (appLockEnabled) "Aktif saat dibuka" else "Nonaktif",
                                             fontSize = 12.sp,
@@ -531,11 +642,55 @@ fun MyFinletApp() {
                                     }
                                     Switch(
                                         checked = appLockEnabled,
-                                        onCheckedChange = {
-                                            appLockEnabled = it
-                                            infoMessage = if (it) "Kunci aplikasi diaktifkan" else "Kunci aplikasi dinonaktifkan"
+                                        onCheckedChange = { enabled ->
+                                            if (enabled && pinDraftInput.length < 4) {
+                                                pinDraftInput = "1234"
+                                            }
+                                            appLockEnabled = enabled
+                                            if (enabled) appLockPin = pinDraftInput.ifEmpty { "1234" }
+                                            persistNow()
+                                            infoMessage = if (enabled) "Kunci PIN aktif" else "Kunci PIN nonaktif"
                                         }
                                     )
+                                }
+
+                                if (appLockEnabled) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        OutlinedTextField(
+                                            value = pinDraftInput,
+                                            onValueChange = { pinDraftInput = it.filter { ch -> ch.isDigit() }.take(6) },
+                                            label = { Text("PIN (min 4 digit)", fontSize = 12.sp) },
+                                            visualTransformation = PasswordVisualTransformation(),
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Button(
+                                            onClick = {
+                                                if (pinDraftInput.length >= 4) {
+                                                    appLockPin = pinDraftInput
+                                                    persistNow()
+                                                    infoMessage = "PIN disimpan"
+                                                } else {
+                                                    infoMessage = "PIN minimal 4 digit"
+                                                }
+                                            }
+                                        ) {
+                                            Text("Set PIN", fontSize = 12.sp)
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                appLockPin = pinDraftInput.ifEmpty { "1234" }
+                                                persistNow()
+                                                isUnlocked = false
+                                            }
+                                        ) {
+                                            Text("Kunci", fontSize = 12.sp)
+                                        }
+                                    }
                                 }
 
                                 HorizontalDivider(color = Color(0xFFF1F3F5))
@@ -575,6 +730,12 @@ fun MyFinletApp() {
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 SettingsActionRow(
+                                    title = "Kelola Kategori, Edit & Hapus Data",
+                                    trailingText = "${categoriesState.size} kat · ${cardsState.size} kartu",
+                                    onClick = { showDataManageScreen = true }
+                                )
+                                HorizontalDivider(color = Color(0xFFF1F3F5))
+                                SettingsActionRow(
                                     title = "Daftar Kartu & Card Studio",
                                     trailingText = "${cardsState.size} kartu",
                                     onClick = { showCardStudio = true }
@@ -596,10 +757,22 @@ fun MyFinletApp() {
                                 )
                                 HorizontalDivider(color = Color(0xFFF1F3F5))
                                 SettingsActionRow(
-                                    title = "Ekspor & Impor Data",
+                                    title = "Ekspor & Impor Snapshot Lengkap",
                                     trailingText = "JSON",
                                     onClick = {
-                                        backupTextInput = FinletJsonCodec.encodeCards(cardsState)
+                                        backupTextInput = FinletJsonCodec.encodeSnapshot(
+                                            FinletSnapshot(
+                                                cards = cardsState.toList(),
+                                                transactions = transactionsState.toList(),
+                                                budgets = budgetsState.toList(),
+                                                streakCount = streakCount,
+                                                jpyToIdrRate = jpyToIdrRate,
+                                                appLockEnabled = appLockEnabled,
+                                                appLockPin = appLockPin,
+                                                startTab = startTabLabel,
+                                                customCategories = categoriesState.toList()
+                                            )
+                                        )
                                         showBackupDialog = true
                                     }
                                 )
@@ -620,7 +793,7 @@ fun MyFinletApp() {
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 SettingsActionRow(
-                                    title = "Halaman Awal",
+                                    title = "Halaman Awal Saat Dibuka",
                                     trailingText = startTabLabel,
                                     onClick = {
                                         startTabLabel = when (startTabLabel) {
@@ -628,6 +801,7 @@ fun MyFinletApp() {
                                             "Kartu" -> "Dompet"
                                             else -> "Home"
                                         }
+                                        persistNow()
                                         infoMessage = "Halaman awal: $startTabLabel"
                                     }
                                 )
@@ -675,8 +849,11 @@ fun MyFinletApp() {
                                         applyDemoAccount(false)
                                         budgetsState.clear()
                                         budgetsState.addAll(DefaultBudgetsProvider.defaultBudgets())
+                                        categoriesState.clear()
+                                        categoriesState.addAll(DefaultBudgetsProvider.defaultCategories())
                                         jpyToIdrRate = 105L
                                         jpyRateInput = "105"
+                                        persistNow()
                                         infoMessage = "Data direset ke tampilan user bersih"
                                     },
                                     modifier = Modifier.fillMaxWidth()
@@ -996,7 +1173,6 @@ fun MyFinletApp() {
             )
         }
 
-        // Pill notifikasi langsung hilang tanpa animasi mengecil
         if (infoMessage != null) {
             Box(
                 modifier = Modifier
