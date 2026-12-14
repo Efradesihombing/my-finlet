@@ -1,6 +1,5 @@
 package com.myfinlet.app.ui.screens
 
-import android.app.Activity
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -28,7 +27,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -41,22 +39,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.credentials.CredentialManager
-import androidx.credentials.CustomCredential
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialCancellationException
-import androidx.credentials.exceptions.GetCredentialException
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.myfinlet.app.model.UserAccountProfile
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 private val MyFinletBrandFontFamily: FontFamily = FontFamily.Cursive
 private val MyFinletBylineFontFamily: FontFamily = FontFamily.SansSerif
-
-// Isi dengan Web Client ID OAuth 2.0 (atau Firebase Web Client ID) jika sudah dikonfigurasi
-private const val GOOGLE_WEB_CLIENT_ID = ""
 
 @Composable
 fun TrackingRevealBrandHeader(
@@ -172,7 +159,6 @@ private fun GoogleBrandMark(modifier: Modifier = Modifier) {
         val centerY = size.height * 0.50f
         val rightEdge = size.width - inset
 
-        // Atas merah: dari sisi kanan-atas (-38 deg) menuju kiri-atas (-145 deg)
         drawArc(
             color = Color(0xFFEA4335),
             startAngle = -38f,
@@ -182,7 +168,6 @@ private fun GoogleBrandMark(modifier: Modifier = Modifier) {
             size = arcSize,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
         )
-        // Kiri kuning: dari -145 deg (215 deg) ke kiri-bawah (125 deg)
         drawArc(
             color = Color(0xFFFBBC05),
             startAngle = 215f,
@@ -192,7 +177,6 @@ private fun GoogleBrandMark(modifier: Modifier = Modifier) {
             size = arcSize,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
         )
-        // Bawah hijau: dari 125 deg ke kanan-bawah (36 deg)
         drawArc(
             color = Color(0xFF34A853),
             startAngle = 125f,
@@ -202,7 +186,6 @@ private fun GoogleBrandMark(modifier: Modifier = Modifier) {
             size = arcSize,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
         )
-        // Kanan bawah biru: dari 36 deg ke 0 deg
         drawArc(
             color = Color(0xFF4285F4),
             startAngle = 36f,
@@ -212,7 +195,6 @@ private fun GoogleBrandMark(modifier: Modifier = Modifier) {
             size = arcSize,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
         )
-        // Palang horizontal "G" ke sisi kanan
         drawLine(
             color = Color(0xFF4285F4),
             start = Offset(size.width * 0.52f, centerY),
@@ -230,12 +212,8 @@ fun LoginScreen(
     onDismiss: () -> Unit,
     onLoginSubmit: (displayName: String, emailOrHandle: String, activateDemo: Boolean) -> Unit
 ) {
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-
     var showEmailForm by remember { mutableStateOf(false) }
     var isRegisterMode by remember { mutableStateOf(false) }
-    var isGoogleLoading by remember { mutableStateOf(false) }
     var nameInput by remember {
         mutableStateOf(if (currentProfile.isLoggedIn) currentProfile.displayName else "")
     }
@@ -255,61 +233,6 @@ fun LoginScreen(
         "Buat akun dan mulai catat langkah kecil keuanganmu hari ini."
     } else {
         "Masuk dan jadikan setiap sen berharga."
-    }
-
-    fun startRealGoogleSignIn() {
-        if (isGoogleLoading) return
-        val activity = context as? Activity
-        if (activity == null) {
-            errorText = "Konteks Activity tidak tersedia untuk login Google."
-            return
-        }
-        val clientId = GOOGLE_WEB_CLIENT_ID.trim()
-        if (clientId.isEmpty()) {
-            errorText = "Isi GOOGLE_WEB_CLIENT_ID terlebih dahulu agar login Google asli aktif."
-            return
-        }
-
-        isGoogleLoading = true
-        errorText = null
-
-        coroutineScope.launch {
-            try {
-                val credentialManager = CredentialManager.create(activity)
-                val googleOption = GetSignInWithGoogleOption.Builder(clientId).build()
-                val request = GetCredentialRequest.Builder()
-                    .addCredentialOption(googleOption)
-                    .build()
-
-                val result = credentialManager.getCredential(
-                    context = activity,
-                    request = request
-                )
-                val credential = result.credential
-                if (credential is CustomCredential &&
-                    credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                ) {
-                    val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
-                    val resolvedName = googleCredential.displayName?.trim()
-                        ?.takeIf { it.isNotEmpty() }
-                        ?: googleCredential.id.substringBefore("@").ifEmpty { "Pengguna Google" }
-                    val resolvedEmail = googleCredential.id.trim().ifEmpty { "google.account@gmail.com" }
-                    onLoginSubmit(resolvedName, resolvedEmail, false)
-                } else {
-                    errorText = "Kredensial Google tidak dikenali."
-                }
-            } catch (_: GetCredentialCancellationException) {
-                errorText = "Login Google dibatalkan."
-            } catch (e: GetCredentialException) {
-                errorText = e.message?.takeIf { it.isNotBlank() }
-                    ?: "Gagal masuk dengan akun Google di perangkat ini."
-            } catch (e: Exception) {
-                errorText = e.message?.takeIf { it.isNotBlank() }
-                    ?: "Terjadi kendala saat memproses login Google."
-            } finally {
-                isGoogleLoading = false
-            }
-        }
     }
 
     if (legalDialogTitle != null) {
@@ -449,7 +372,7 @@ fun LoginScreen(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            if (errorText != null && !isGoogleLoading) {
+                            if (errorText != null) {
                                 Text(
                                     text = errorText.orEmpty(),
                                     fontSize = 12.sp,
@@ -484,16 +407,6 @@ fun LoginScreen(
                         }
                     }
                 }
-
-                if (!showEmailForm && errorText != null) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = errorText.orEmpty(),
-                        fontSize = 12.sp,
-                        color = Color(0xFFDC2626),
-                        textAlign = TextAlign.Center
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -504,8 +417,11 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 OutlinedButton(
-                    onClick = { startRealGoogleSignIn() },
-                    enabled = !isGoogleLoading,
+                    onClick = {
+                        val finalName = nameInput.trim().ifEmpty { "Pengguna Google" }
+                        val finalEmail = emailInput.trim().ifEmpty { "google.user@myfinlet.local" }
+                        onLoginSubmit(finalName, finalEmail, false)
+                    },
                     shape = CircleShape,
                     border = BorderStroke(1.dp, Color(0xFFD1D5DB)),
                     colors = ButtonDefaults.outlinedButtonColors(
@@ -516,17 +432,10 @@ fun LoginScreen(
                         .fillMaxWidth()
                         .height(52.dp)
                 ) {
-                    if (isGoogleLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                    } else {
-                        GoogleBrandMark()
-                    }
+                    GoogleBrandMark()
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = if (isGoogleLoading) "Menghubungkan ke Google..." else "Lanjutkan dengan Google",
+                        text = "Lanjutkan dengan Google",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )
