@@ -573,6 +573,21 @@ fun MyFinletApp() {
         return
     }
 
+    val selectedCardObj = cardsState.firstOrNull { it.id == selectedCardFilterId }
+    val filteredRecentTransactions = remember(transactionsState.size, selectedCardFilterId, selectedCategory, cardsState.size) {
+        val baseList = if (selectedCardFilterId != null) {
+            transactionsState.filter {
+                it.sourceCardId == selectedCardFilterId || it.targetCardId == selectedCardFilterId
+            }
+        } else if (selectedCategory == CardCategory.SEMUA) {
+            transactionsState.toList()
+        } else {
+            val validCardIds = cardsState.filter { it.category == selectedCategory }.map { it.id }.toSet()
+            transactionsState.filter { it.sourceCardId in validCardIds || it.targetCardId in validCardIds }
+        }
+        baseList.take(5)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -953,21 +968,6 @@ fun MyFinletApp() {
                 }
             }
             else -> {
-                val selectedCardObj = cardsState.firstOrNull { it.id == selectedCardFilterId }
-                val filteredRecentTransactions = remember(transactionsState.size, selectedCardFilterId, selectedCategory) {
-                    val baseList = if (selectedCardFilterId != null) {
-                        transactionsState.filter {
-                            it.sourceCardId == selectedCardFilterId || it.targetCardId == selectedCardFilterId
-                        }
-                    } else if (selectedCategory == CardCategory.SEMUA) {
-                        transactionsState.toList()
-                    } else {
-                        val validCardIds = cardsState.filter { it.category == selectedCategory }.map { it.id }.toSet()
-                        transactionsState.filter { it.sourceCardId in validCardIds || it.targetCardId in validCardIds }
-                    }
-                    baseList.take(5)
-                }
-
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -1347,7 +1347,7 @@ fun MyFinletApp() {
                                             color = Color(0xFF111315)
                                         )
                                         Text(
-                                            text = "${tx.categoryTag} · $cardLabel · ${tx.dateLabel}",
+                                            text = "${tx.categoryTag} · $cardLabel",
                                             fontSize = 12.sp,
                                             color = Color(0xFF6B7280)
                                         )
