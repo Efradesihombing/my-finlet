@@ -4,9 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -30,10 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.myfinlet.app.data.FinletLocalStorage
 import com.myfinlet.app.model.*
 import com.myfinlet.app.ui.components.*
-import com.myfinlet.app.ui.screens.AnalyticsBudgetScreen
-import com.myfinlet.app.ui.screens.CardStudioScreen
-import com.myfinlet.app.ui.screens.SearchScreen
-import com.myfinlet.app.ui.screens.TransactionSheetScreen
+import com.myfinlet.app.ui.screens.*
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
@@ -70,29 +64,98 @@ fun MyFinletApp() {
     var appLockEnabled by remember { mutableStateOf(false) }
     var startTabLabel by remember { mutableStateOf("Home") }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
+
     var showCardStudio by remember { mutableStateOf(false) }
     var showTransactionSheet by remember { mutableStateOf(false) }
+    var showLoginScreen by remember { mutableStateOf(false) }
+    var showProfileScreen by remember { mutableStateOf(false) }
+    var showNotificationsScreen by remember { mutableStateOf(false) }
     var showBackupDialog by remember { mutableStateOf(false) }
     var backupTextInput by remember { mutableStateOf("") }
     var infoMessage by remember { mutableStateOf<String?>(null) }
 
-    var streakCount by remember { mutableIntStateOf(savedSnapshot?.streakCount ?: 37) }
+    var profile by remember {
+        mutableStateOf(
+            UserAccountProfile(
+                isLoggedIn = false,
+                displayName = "Tamu my finlet",
+                emailOrHandle = "user@myfinlet.local",
+                isDemoAccount = false
+            )
+        )
+    }
+
+    var streakCount by remember { mutableIntStateOf(savedSnapshot?.streakCount ?: 0) }
     var jpyToIdrRate by remember { mutableLongStateOf(savedSnapshot?.jpyToIdrRate ?: 105L) }
     var jpyRateInput by remember { mutableStateOf(jpyToIdrRate.toString()) }
 
+    // Awal masuk aplikasi polosan untuk user (0 kartu), baru terisi saat user menambah kartu atau mengaktifkan Akun Demo
     val cardsState = remember {
         mutableStateListOf<FinletCard>().apply {
-            addAll(savedSnapshot?.cards ?: DemoDataProvider.getDemoCards())
+            if (savedSnapshot != null && savedSnapshot.cards.isNotEmpty()) {
+                addAll(savedSnapshot.cards)
+            }
         }
     }
     val transactionsState = remember {
         mutableStateListOf<FinletTransaction>().apply {
-            addAll(savedSnapshot?.transactions ?: DemoTransactionProvider.getDemoTransactions(cardsState))
+            if (savedSnapshot != null) {
+                addAll(savedSnapshot.transactions)
+            }
         }
     }
     val budgetsState = remember {
         mutableStateListOf<CategoryBudget>().apply {
             addAll(savedSnapshot?.budgets ?: DefaultBudgetsProvider.defaultBudgets())
+        }
+    }
+    val notificationsState = remember {
+        mutableStateListOf<FinletNotificationItem>().apply {
+            addAll(InitialNotificationProvider.defaultNotifications())
+        }
+    }
+
+    val hasUnreadNotifications = notificationsState.any { !it.isRead }
+
+    fun pushNotification(title: String, detail: String) {
+        notificationsState.add(
+            0,
+            FinletNotificationItem(
+                id = "notif_${System.currentTimeMillis()}",
+                title = title,
+                detail = detail,
+                timeLabel = "Baru saja",
+                isRead = false
+            )
+        )
+    }
+
+    fun applyDemoAccount(enableDemo: Boolean) {
+        profile = profile.copy(isDemoAccount = enableDemo)
+        showDemoBanner = enableDemo
+        if (enableDemo) {
+            val demoCards = DemoDataProvider.getDemoCards()
+            cardsState.clear()
+            cardsState.addAll(demoCards)
+            transactionsState.clear()
+            transactionsState.addAll(DemoTransactionProvider.getDemoTransactions(demoCards))
+            streakCount = 37
+            storage.saveSnapshot(
+                cards = cardsState.toList(),
+                transactions = transactionsState.toList(),
+                budgets = budgetsState.toList(),
+                streakCount = streakCount,
+                jpyToIdrRate = jpyToIdrRate
+            )
+            pushNotification("Akun Demo Aktif", "Seluruh kartu & transaksi contoh telah dimuat.")
+            infoMessage = "Akun Demo diaktifkan"
+        } else {
+            storage.resetToDemo()
+            cardsState.clear()
+            transactionsState.clear()
+            streakCount = 0
+            pushNotification("Akun Demo Dinonaktifkan", "Tampilan dikosongkan untuk data pribadimu.")
+            infoMessage = "Akun Demo dimatikan"
         }
     }
 
@@ -106,9 +169,10 @@ fun MyFinletApp() {
         )
     }
 
+    // Langsung hilang tanpa animasi mengecil
     LaunchedEffect(infoMessage) {
         if (infoMessage != null) {
-            delay(950L)
+            delay(1100L)
             infoMessage = null
         }
     }
@@ -198,6 +262,81 @@ fun MyFinletApp() {
         )
     }
 
+    if (showLoginScreen) {
+        LoginScreen(
+            currentProfile = profile,
+            onDismiss = { showLoginScreen = false },
+            onLoginSubmit = { name, email, activateDemo ->
+                profile = UserAccountProfile(
+                    isLoggedIn = true,
+                    displayName = name,
+                    emailOrHandle = email,
+                    isDemoAccount = activateDemo
+                )
+                if (activateDemo) {
+                    applyDemoAccount(true)
+                }
+                showLoginScreen = false
+                pushNotification("Login Berhasil", "Selamat datang kembali, $name.")
+                infoMessage = "Masuk sebagai $name"
+            }
+        )
+        return
+    }
+
+    if (showProfileScreen) {
+        ProfileScreen(
+            profile = profile,
+            cardCount = cardsState.size,
+            transactionCount = transactionsState.size,
+            streakCount = streakCount,
+            onDismiss = { showProfileScreen = false },
+            onOpenLogin = {
+                showProfileScreen = false
+                showLoginScreen = true
+            },
+            onLogout = {
+                profile = UserAccountProfile(
+                    isLoggedIn = false,
+                    displayName = "Tamu my finlet",
+                    emailOrHandle = "user@myfinlet.local",
+                    isDemoAccount = false
+                )
+                applyDemoAccount(false)
+                showProfileScreen = false
+                infoMessage = "Berhasil keluar dari akun"
+            },
+            onToggleDemoAccount = { enabled ->
+                applyDemoAccount(enabled)
+            }
+        )
+        return
+    }
+
+    if (showNotificationsScreen) {
+        NotificationsScreen(
+            notifications = notificationsState,
+            onDismiss = { showNotificationsScreen = false },
+            onMarkAllRead = {
+                for (i in notificationsState.indices) {
+                    notificationsState[i] = notificationsState[i].copy(isRead = true)
+                }
+                infoMessage = "Semua notifikasi ditandai dibaca"
+            },
+            onClearAll = {
+                notificationsState.clear()
+                infoMessage = "Semua notifikasi dihapus"
+            },
+            onMarkItemRead = { id ->
+                val idx = notificationsState.indexOfFirst { it.id == id }
+                if (idx >= 0) {
+                    notificationsState[idx] = notificationsState[idx].copy(isRead = true)
+                }
+            }
+        )
+        return
+    }
+
     if (showCardStudio) {
         CardStudioScreen(
             onDismiss = { showCardStudio = false },
@@ -212,6 +351,7 @@ fun MyFinletApp() {
                 }
                 persistNow()
                 showCardStudio = false
+                pushNotification("Kartu Baru Ditambahkan", "${newCard.bankOrProvider} · ${newCard.cardName}")
                 infoMessage = "Kartu ${newCard.bankOrProvider} ditambahkan"
             }
         )
@@ -246,6 +386,7 @@ fun MyFinletApp() {
                 streakCount += 1
                 persistNow()
                 showTransactionSheet = false
+                pushNotification("${tx.type.label} Tercatat", "${tx.title} · ${formatFinletAmount(tx.amount, tx.currency, formatter)}")
                 infoMessage = "${tx.type.label} tersimpan"
             }
         )
@@ -323,16 +464,20 @@ fun MyFinletApp() {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Data Demo", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("Akun Demo", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            "Tampilkan banner info demo di bagian bawah",
+                                            if (profile.isDemoAccount) {
+                                                "Aktif · Menampilkan semua kartu & transaksi contoh"
+                                            } else {
+                                                "Nonaktif · Tampilan awal bersih untuk user"
+                                            },
                                             fontSize = 12.sp,
                                             color = Color(0xFF6B7280)
                                         )
                                     }
                                     Switch(
-                                        checked = showDemoBanner,
-                                        onCheckedChange = { showDemoBanner = it }
+                                        checked = profile.isDemoAccount,
+                                        onCheckedChange = { applyDemoAccount(it) }
                                     )
                                 }
 
@@ -362,9 +507,11 @@ fun MyFinletApp() {
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 SettingsActionRow(
-                                    title = "Akun",
-                                    trailingText = "Efrade · Lokal",
-                                    onClick = { infoMessage = "Profil Efrade tersimpan lokal di perangkat" }
+                                    title = if (profile.isLoggedIn) "Akun (${profile.displayName})" else "Masuk / Login Akun",
+                                    trailingText = if (profile.isLoggedIn) "Profil" else "Login",
+                                    onClick = {
+                                        if (profile.isLoggedIn) showProfileScreen = true else showLoginScreen = true
+                                    }
                                 )
 
                                 HorizontalDivider(color = Color(0xFFF1F3F5))
@@ -525,21 +672,16 @@ fun MyFinletApp() {
 
                                 OutlinedButton(
                                     onClick = {
-                                        storage.resetToDemo()
-                                        cardsState.clear()
-                                        cardsState.addAll(DemoDataProvider.getDemoCards())
-                                        transactionsState.clear()
-                                        transactionsState.addAll(DemoTransactionProvider.getDemoTransactions(cardsState))
+                                        applyDemoAccount(false)
                                         budgetsState.clear()
                                         budgetsState.addAll(DefaultBudgetsProvider.defaultBudgets())
-                                        streakCount = 37
                                         jpyToIdrRate = 105L
                                         jpyRateInput = "105"
-                                        infoMessage = "Data lokal direset ke demo"
+                                        infoMessage = "Data direset ke tampilan user bersih"
                                     },
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Text("Reset Data Lokal ke Demo")
+                                    Text("Kosongkan Data ke Mode User")
                                 }
                             }
                         }
@@ -772,6 +914,46 @@ fun MyFinletApp() {
                                 }
                             )
                         }
+                    } else {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(22.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        text = "Belum ada kartu tersimpan",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = Color(0xFF111315)
+                                    )
+                                    Text(
+                                        text = "Tambah kartu baru lewat Card Studio atau aktifkan Akun Demo di Pengaturan untuk melihat contoh kartu.",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF6B7280)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = { showCardStudio = true },
+                                            shape = CircleShape,
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF523CE8))
+                                        ) {
+                                            Text("Tambah Kartu", fontSize = 12.sp)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { applyDemoAccount(true) },
+                                            shape = CircleShape
+                                        ) {
+                                            Text("Aktifkan Akun Demo", fontSize = 12.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -779,8 +961,11 @@ fun MyFinletApp() {
 
         MyFinletTopBar(
             isScrolled = isScrolled,
-            onProfileClick = { infoMessage = "Profil Efrade · myfinlet" },
-            onNotificationClick = { infoMessage = "Tidak ada notifikasi baru" },
+            unreadNotifications = hasUnreadNotifications,
+            onProfileClick = {
+                if (profile.isLoggedIn) showProfileScreen = true else showLoginScreen = true
+            },
+            onNotificationClick = { showNotificationsScreen = true },
             modifier = Modifier.align(Alignment.TopCenter)
         )
 
@@ -792,7 +977,7 @@ fun MyFinletApp() {
         ) {
             DemoModeLiquidBanner(
                 visible = showDemoBanner,
-                onTurnOff = { showDemoBanner = false },
+                onTurnOff = { applyDemoAccount(false) },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
             LiquidGlassIos26BottomBar(
@@ -811,25 +996,25 @@ fun MyFinletApp() {
             )
         }
 
-        AnimatedVisibility(
-            visible = infoMessage != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = 68.dp)
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = Color(0xFF111315).copy(alpha = 0.88f)
+        // Pill notifikasi langsung hilang tanpa animasi mengecil
+        if (infoMessage != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 68.dp)
             ) {
-                Text(
-                    text = infoMessage.orEmpty(),
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF111315).copy(alpha = 0.88f)
+                ) {
+                    Text(
+                        text = infoMessage.orEmpty(),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
             }
         }
     }
