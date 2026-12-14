@@ -1,5 +1,9 @@
 package com.myfinlet.app.ui.screens
 
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,24 +21,78 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import com.myfinlet.app.model.FinletCard
 import com.myfinlet.app.model.FinletTransaction
 import com.myfinlet.app.ui.components.formatFinletAmount
 import java.text.NumberFormat
 import java.util.Locale
 
+private tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+}
+
 @Composable
 fun AppLockScreen(
     expectedPin: String,
+    biometricEnabled: Boolean,
     onUnlocked: () -> Unit
 ) {
+    val context = LocalContext.current
     var pinInput by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
+
+    val canUseBiometric = remember(context, biometricEnabled) {
+        if (!biometricEnabled) false
+        else {
+            val status = BiometricManager.from(context).canAuthenticate(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK
+            )
+            status == BiometricManager.BIOMETRIC_SUCCESS
+        }
+    }
+
+    fun launchBiometricPrompt() {
+        val activity = context.findFragmentActivity() ?: return
+        val executor = ContextCompat.getMainExecutor(context)
+        val prompt = BiometricPrompt(
+            activity,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    super.onAuthenticationSucceeded(result)
+                    onUnlocked()
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    super.onAuthenticationError(errorCode, errString)
+                    errorText = errString.toString()
+                }
+            }
+        )
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Buka Kunci my finlet")
+            .setSubtitle("Verifikasi identitas dengan biometrik")
+            .setNegativeButtonText("Gunakan PIN")
+            .build()
+        prompt.authenticate(promptInfo)
+    }
+
+    LaunchedEffect(canUseBiometric) {
+        if (canUseBiometric) {
+            launchBiometricPrompt()
+        }
+    }
 
     Surface(
         color = Color(0xFFF5F6F8),
@@ -72,7 +130,7 @@ fun AppLockScreen(
                         color = Color(0xFF111315)
                     )
                     Text(
-                        text = "Masukkan PIN untuk membuka aplikasi.",
+                        text = "Masukkan PIN atau gunakan biometrik untuk membuka aplikasi.",
                         fontSize = 12.sp,
                         color = Color(0xFF6B7280)
                     )
@@ -111,7 +169,17 @@ fun AppLockScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF523CE8)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Buka Kunci", fontWeight = FontWeight.Bold)
+                        Text("Buka Kunci dengan PIN", fontWeight = FontWeight.Bold)
+                    }
+
+                    if (canUseBiometric) {
+                        OutlinedButton(
+                            onClick = { launchBiometricPrompt() },
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Buka dengan Biometrik", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
