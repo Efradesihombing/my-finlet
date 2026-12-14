@@ -21,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -34,10 +35,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myfinlet.app.model.UserAccountProfile
+import kotlinx.coroutines.delay
 
 private val MyFinletBrandFontFamily: FontFamily = FontFamily.Cursive
 private val MyFinletBylineFontFamily: FontFamily = FontFamily.SansSerif
@@ -47,7 +50,7 @@ fun TrackingRevealBrandHeader(
     modifier: Modifier = Modifier,
     brandFontSize: TextUnit = 46.sp,
     bylineFontSize: TextUnit = 13.sp,
-    bylineStartOffset: androidx.compose.ui.unit.Dp = 44.dp
+    bylineStartOffset: Dp = 46.dp
 ) {
     var playAnim by remember { mutableStateOf(false) }
 
@@ -99,48 +102,93 @@ fun TrackingRevealBrandHeader(
 }
 
 @Composable
+private fun MaskedSlideUpText(
+    text: String,
+    delayMillis: Int,
+    fontSize: TextUnit,
+    fontWeight: FontWeight,
+    color: Color,
+    textAlign: TextAlign = TextAlign.Center,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    modifier: Modifier = Modifier
+) {
+    var revealed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (delayMillis > 0) {
+            delay(delayMillis.toLong())
+        }
+        revealed = true
+    }
+
+    val progress by animateFloatAsState(
+        targetValue = if (revealed) 1f else 0f,
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+        label = "masked_slide_up_$delayMillis"
+    )
+
+    Box(
+        modifier = modifier.clipToBounds(),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = fontSize,
+            fontWeight = fontWeight,
+            color = color,
+            textAlign = textAlign,
+            lineHeight = lineHeight,
+            modifier = Modifier
+                .offset(y = ((1f - progress) * 26f).dp)
+                .alpha(progress)
+        )
+    }
+}
+
+@Composable
 private fun GoogleBrandMark(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.size(20.dp)) {
         val strokeWidth = size.minDimension * 0.19f
         val inset = strokeWidth / 2f
         val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
         val topLeft = Offset(inset, inset)
+        val centerY = size.height * 0.50f
 
-        // Merah (atas)
+        // Bagian atas merah (dari kanan-atas berlawanan jarum jam ke kiri-atas)
         drawArc(
             color = Color(0xFFEA4335),
-            startAngle = -145f,
-            sweepAngle = 105f,
+            startAngle = -42f,
+            sweepAngle = -103f,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
         )
-        // Kuning (kiri bawah)
+        // Bagian kiri kuning
         drawArc(
             color = Color(0xFFFBBC05),
-            startAngle = 125f,
-            sweepAngle = 90f,
+            startAngle = 215f,
+            sweepAngle = -90f,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
         )
-        // Hijau (bawah)
+        // Bagian bawah hijau
         drawArc(
             color = Color(0xFF34A853),
-            startAngle = 35f,
-            sweepAngle = 90f,
+            startAngle = 125f,
+            sweepAngle = -92f,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
             style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
         )
-        // Biru (kanan & palang tengah)
+        // Bagian kanan bawah biru & palang tengah "G"
         drawArc(
             color = Color(0xFF4285F4),
-            startAngle = -40f,
-            sweepAngle = 75f,
+            startAngle = 33f,
+            sweepAngle = -33f,
             useCenter = false,
             topLeft = topLeft,
             size = arcSize,
@@ -148,8 +196,8 @@ private fun GoogleBrandMark(modifier: Modifier = Modifier) {
         )
         drawLine(
             color = Color(0xFF4285F4),
-            start = Offset(size.width * 0.52f, size.height * 0.50f),
-            end = Offset(size.width - inset, size.height * 0.50f),
+            start = Offset(size.width * 0.50f, centerY),
+            end = Offset(size.width - inset, centerY),
             strokeWidth = strokeWidth,
             cap = StrokeCap.Butt
         )
@@ -159,6 +207,7 @@ private fun GoogleBrandMark(modifier: Modifier = Modifier) {
 @Composable
 fun LoginScreen(
     currentProfile: UserAccountProfile,
+    showBackButton: Boolean = false,
     onDismiss: () -> Unit,
     onLoginSubmit: (displayName: String, emailOrHandle: String, activateDemo: Boolean) -> Unit
 ) {
@@ -211,19 +260,21 @@ fun LoginScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        IconButton(
-            onClick = onDismiss,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 16.dp, top = 12.dp)
-                .size(44.dp)
-                .background(Color.White, CircleShape)
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Kembali",
-                tint = Color(0xFF111315)
-            )
+        if (showBackButton) {
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = 16.dp, top = 12.dp)
+                    .size(44.dp)
+                    .background(Color.White, CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Kembali",
+                    tint = Color(0xFF111315)
+                )
+            }
         }
 
         Column(
@@ -234,7 +285,7 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(52.dp))
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -246,21 +297,24 @@ fun LoginScreen(
                     bylineStartOffset = 46.dp
                 )
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(34.dp))
 
-                Text(
-                    text = "Hai, senang bertemu lagi",
-                    fontSize = 24.sp,
+                MaskedSlideUpText(
+                    text = "Hai, senang bertemu denganmu lagi",
+                    delayMillis = 160,
+                    fontSize = 23.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF111315),
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                Text(
+                MaskedSlideUpText(
                     text = "Masuk dan jadikan setiap sen berharga.",
+                    delayMillis = 300,
                     fontSize = 14.sp,
+                    fontWeight = FontWeight.Normal,
                     color = Color(0xFF6B7280),
                     textAlign = TextAlign.Center,
                     lineHeight = 20.sp
