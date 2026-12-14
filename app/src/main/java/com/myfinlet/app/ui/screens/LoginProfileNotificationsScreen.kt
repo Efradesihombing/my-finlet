@@ -1,6 +1,10 @@
 package com.myfinlet.app.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,7 +20,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -25,11 +34,127 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myfinlet.app.model.UserAccountProfile
 
 private val MyFinletBrandFontFamily: FontFamily = FontFamily.Cursive
+private val MyFinletBylineFontFamily: FontFamily = FontFamily.SansSerif
+
+@Composable
+fun TrackingRevealBrandHeader(
+    modifier: Modifier = Modifier,
+    brandFontSize: TextUnit = 46.sp,
+    bylineFontSize: TextUnit = 13.sp,
+    bylineStartOffset: androidx.compose.ui.unit.Dp = 44.dp
+) {
+    var playAnim by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        playAnim = true
+    }
+
+    val progress by animateFloatAsState(
+        targetValue = if (playAnim) 1f else 0f,
+        animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+        label = "tracking_reveal_progress"
+    )
+
+    val brandTrackingSp = (-1.5f + (2.4f * progress)).sp
+    val bylineTrackingSp = (-0.6f + (1.6f * progress)).sp
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier.alpha(progress.coerceIn(0.15f, 1f))
+    ) {
+        Text(
+            text = "myfinlet",
+            fontFamily = MyFinletBrandFontFamily,
+            fontStyle = FontStyle.Italic,
+            fontWeight = FontWeight.Bold,
+            fontSize = brandFontSize,
+            letterSpacing = brandTrackingSp,
+            color = Color(0xFF432DD7),
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = bylineStartOffset, top = 2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "by efrade",
+                fontFamily = MyFinletBylineFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = bylineFontSize,
+                letterSpacing = bylineTrackingSp,
+                color = Color(0xFF4B5563),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun GoogleBrandMark(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.size(20.dp)) {
+        val strokeWidth = size.minDimension * 0.19f
+        val inset = strokeWidth / 2f
+        val arcSize = Size(size.width - strokeWidth, size.height - strokeWidth)
+        val topLeft = Offset(inset, inset)
+
+        // Merah (atas)
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = -145f,
+            sweepAngle = 105f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+        )
+        // Kuning (kiri bawah)
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = 125f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+        )
+        // Hijau (bawah)
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 35f,
+            sweepAngle = 90f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+        )
+        // Biru (kanan & palang tengah)
+        drawArc(
+            color = Color(0xFF4285F4),
+            startAngle = -40f,
+            sweepAngle = 75f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeWidth, cap = StrokeCap.Butt)
+        )
+        drawLine(
+            color = Color(0xFF4285F4),
+            start = Offset(size.width * 0.52f, size.height * 0.50f),
+            end = Offset(size.width - inset, size.height * 0.50f),
+            strokeWidth = strokeWidth,
+            cap = StrokeCap.Butt
+        )
+    }
+}
 
 @Composable
 fun LoginScreen(
@@ -115,21 +240,10 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = "myfinlet",
-                    fontFamily = MyFinletBrandFontFamily,
-                    fontStyle = FontStyle.Italic,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 46.sp,
-                    color = Color(0xFF432DD7),
-                    textAlign = TextAlign.Center,
-                    maxLines = 1
-                )
-                Text(
-                    text = "by efrade",
-                    fontSize = 13.sp,
-                    color = Color(0xFF6B7280),
-                    modifier = Modifier.padding(top = 2.dp)
+                TrackingRevealBrandHeader(
+                    brandFontSize = 46.sp,
+                    bylineFontSize = 13.sp,
+                    bylineStartOffset = 46.dp
                 )
 
                 Spacer(modifier = Modifier.height(22.dp))
@@ -249,23 +363,26 @@ fun LoginScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Button(
+                OutlinedButton(
                     onClick = {
                         val finalName = nameInput.trim().ifEmpty { "Pengguna Google" }
                         val finalEmail = emailInput.trim().ifEmpty { "google.user@myfinlet.local" }
                         onLoginSubmit(finalName, finalEmail, activateDemo)
                     },
                     shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF111315),
-                        contentColor = Color.White
+                    border = BorderStroke(1.dp, Color(0xFFD1D5DB)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.White,
+                        contentColor = Color(0xFF111315)
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
                 ) {
+                    GoogleBrandMark()
+                    Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "G   Lanjutkan dengan Google",
+                        text = "Lanjutkan dengan Google",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )
