@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,6 +82,7 @@ fun MyFinletApp() {
             }
         )
     }
+    var selectedCardFilterId by remember { mutableStateOf<String?>(null) }
 
     var showAnalyticsTab by remember { mutableStateOf(false) }
     var hideBalance by remember { mutableStateOf(false) }
@@ -207,6 +209,7 @@ fun MyFinletApp() {
     fun applyDemoAccount(enableDemo: Boolean) {
         profile = profile.copy(isDemoAccount = enableDemo)
         showDemoBanner = enableDemo
+        selectedCardFilterId = null
         if (enableDemo) {
             val demoCards = DemoDataProvider.getDemoCards()
             cardsState.clear()
@@ -322,6 +325,7 @@ fun MyFinletApp() {
                             appLockPin = imported.appLockPin
                             pinDraftInput = imported.appLockPin
                             startTabLabel = imported.startTab
+                            selectedCardFilterId = null
                             persistNow()
                             showBackupDialog = false
                             pushNotification("Backup Dipulihkan", "Seluruh data snapshot JSON berhasil dimuat.")
@@ -420,6 +424,7 @@ fun MyFinletApp() {
                 }
             },
             onDeleteCard = { cardId ->
+                if (selectedCardFilterId == cardId) selectedCardFilterId = null
                 cardsState.removeAll { it.id == cardId }
                 persistNow()
                 infoMessage = "Kartu dihapus"
@@ -514,6 +519,7 @@ fun MyFinletApp() {
             onCardCreated = { newCard ->
                 cardsState.add(0, newCard)
                 selectedCategory = newCard.category
+                selectedCardFilterId = newCard.id
                 showAnalyticsTab = false
                 bottomTab = when (newCard.category) {
                     CardCategory.KREDIT -> FinletBottomTab.CARDS
@@ -947,6 +953,21 @@ fun MyFinletApp() {
                 }
             }
             else -> {
+                val selectedCardObj = cardsState.firstOrNull { it.id == selectedCardFilterId }
+                val filteredRecentTransactions = remember(transactionsState.size, selectedCardFilterId, selectedCategory) {
+                    val baseList = if (selectedCardFilterId != null) {
+                        transactionsState.filter {
+                            it.sourceCardId == selectedCardFilterId || it.targetCardId == selectedCardFilterId
+                        }
+                    } else if (selectedCategory == CardCategory.SEMUA) {
+                        transactionsState.toList()
+                    } else {
+                        val validCardIds = cardsState.filter { it.category == selectedCategory }.map { it.id }.toSet()
+                        transactionsState.filter { it.sourceCardId in validCardIds || it.targetCardId in validCardIds }
+                    }
+                    baseList.take(5)
+                }
+
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -987,6 +1008,7 @@ fun MyFinletApp() {
                                             text = { Text(cat.title) },
                                             onClick = {
                                                 selectedCategory = cat
+                                                selectedCardFilterId = null
                                                 showAnalyticsTab = false
                                                 bottomTab = when (cat) {
                                                     CardCategory.SEMUA -> FinletBottomTab.HOME
@@ -1086,6 +1108,7 @@ fun MyFinletApp() {
                                             subAmount = "sisa · $kreditPct% terpakai",
                                             onClick = {
                                                 selectedCategory = CardCategory.KREDIT
+                                                selectedCardFilterId = null
                                                 bottomTab = FinletBottomTab.CARDS
                                             }
                                         )
@@ -1096,6 +1119,7 @@ fun MyFinletApp() {
                                             subAmount = "saldo",
                                             onClick = {
                                                 selectedCategory = CardCategory.DEBIT
+                                                selectedCardFilterId = null
                                                 bottomTab = FinletBottomTab.WALLET
                                             }
                                         )
@@ -1106,6 +1130,7 @@ fun MyFinletApp() {
                                             subAmount = "sisa",
                                             onClick = {
                                                 selectedCategory = CardCategory.LAINNYA
+                                                selectedCardFilterId = null
                                                 bottomTab = FinletBottomTab.WALLET
                                             }
                                         )
@@ -1149,7 +1174,8 @@ fun MyFinletApp() {
                         item {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
                                     text = sectionTitle,
@@ -1157,9 +1183,9 @@ fun MyFinletApp() {
                                     fontSize = 15.sp
                                 )
                                 Text(
-                                    text = "${displayedCards.size} kartu",
+                                    text = "Ketuk kartu untuk filter · ${displayedCards.size} kartu",
                                     color = Color(0xFF6B7280),
-                                    fontSize = 13.sp
+                                    fontSize = 12.sp
                                 )
                             }
                         }
@@ -1168,7 +1194,13 @@ fun MyFinletApp() {
                                 cards = displayedCards,
                                 hideBalance = hideBalance,
                                 onCardClick = { card ->
-                                    infoMessage = "${card.bankOrProvider} · ${card.cardName}"
+                                    if (selectedCardFilterId == card.id) {
+                                        selectedCardFilterId = null
+                                        infoMessage = "Filter kartu dihapus"
+                                    } else {
+                                        selectedCardFilterId = card.id
+                                        infoMessage = "Menampilkan transaksi ${card.bankOrProvider}"
+                                    }
                                 }
                             )
                         }
@@ -1213,6 +1245,123 @@ fun MyFinletApp() {
                             }
                         }
                     }
+
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = if (selectedCardObj != null) {
+                                        "Transaksi · ${selectedCardObj.bankOrProvider}"
+                                    } else {
+                                        "Transaksi Terbaru"
+                                    },
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp,
+                                    color = Color(0xFF111315)
+                                )
+                                if (selectedCardObj != null) {
+                                    Text(
+                                        text = selectedCardObj.cardName,
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF6B7280)
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (selectedCardObj != null) {
+                                    TextButton(onClick = { selectedCardFilterId = null }) {
+                                        Text("Reset", fontSize = 12.sp)
+                                    }
+                                }
+                                TextButton(onClick = { showDataManageScreen = true }) {
+                                    Text("Kelola", fontSize = 12.sp)
+                                }
+                                TextButton(onClick = { bottomTab = FinletBottomTab.SEARCH }) {
+                                    Text("Semua", fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+
+                    if (filteredRecentTransactions.isEmpty()) {
+                        item {
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(16.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Belum ada transaksi pada pilihan ini",
+                                        fontSize = 13.sp,
+                                        color = Color(0xFF6B7280)
+                                    )
+                                    TextButton(onClick = { showTransactionSheet = true }) {
+                                        Text("Catat +", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        items(filteredRecentTransactions, key = { "home_${it.id}" }) { tx ->
+                            val cardLabel = cardsState.firstOrNull { it.id == tx.sourceCardId }?.bankOrProvider ?: "Akun"
+                            val amountPrefix = when (tx.type) {
+                                TransactionType.PEMASUKAN -> "+"
+                                TransactionType.PENGELUARAN -> "-"
+                                TransactionType.TRANSFER -> "⇄ "
+                            }
+                            val amountColor = when (tx.type) {
+                                TransactionType.PEMASUKAN -> Color(0xFF15803D)
+                                TransactionType.PENGELUARAN -> Color(0xFF111315)
+                                TransactionType.TRANSFER -> Color(0xFF523CE8)
+                            }
+                            Card(
+                                shape = RoundedCornerShape(20.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showDataManageScreen = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = tx.title,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp,
+                                            color = Color(0xFF111315)
+                                        )
+                                        Text(
+                                            text = "${tx.categoryTag} · $cardLabel · ${tx.dateLabel}",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF6B7280)
+                                        )
+                                    }
+                                    Text(
+                                        text = if (hideBalance) "••••••" else "$amountPrefix${formatFinletAmount(tx.amount, tx.currency, formatter)}",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = amountColor
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1243,6 +1392,7 @@ fun MyFinletApp() {
                 onSelectTab = { tab ->
                     bottomTab = tab
                     showAnalyticsTab = false
+                    selectedCardFilterId = null
                     when (tab) {
                         FinletBottomTab.HOME -> selectedCategory = CardCategory.SEMUA
                         FinletBottomTab.CARDS -> selectedCategory = CardCategory.KREDIT
