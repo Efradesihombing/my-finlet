@@ -449,6 +449,7 @@ fun MyFinletApp() {
     if (showLoginScreen) {
         LoginScreen(
             currentProfile = profile,
+            showBackButton = dismissedInitialLogin,
             onDismiss = {
                 dismissedInitialLogin = true
                 showLoginScreen = false
