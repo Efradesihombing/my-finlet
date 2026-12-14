@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
@@ -235,6 +234,18 @@ fun LoginScreen(
         "Masuk dan jadikan setiap sen berharga."
     }
 
+    val googleButtonLabel = if (isRegisterMode) {
+        "Daftar dengan Google"
+    } else {
+        "Lanjutkan dengan Google"
+    }
+
+    val emailButtonLabel = if (isRegisterMode) {
+        "Daftar dengan email"
+    } else {
+        "Lanjutkan dengan email"
+    }
+
     if (legalDialogTitle != null) {
         AlertDialog(
             onDismissRequest = { legalDialogTitle = null },
@@ -272,23 +283,6 @@ fun LoginScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        if (showBackButton) {
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = 16.dp, top = 12.dp)
-                    .size(44.dp)
-                    .background(Color.White, CircleShape)
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Kembali",
-                    tint = Color(0xFF111315)
-                )
-            }
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -400,7 +394,7 @@ fun LoginScreen(
                                     .height(48.dp)
                             ) {
                                 Text(
-                                    text = if (isRegisterMode) "Masuk" else "Lanjutkan",
+                                    text = if (isRegisterMode) "Daftar & Lanjutkan" else "Lanjutkan",
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -435,7 +429,7 @@ fun LoginScreen(
                     GoogleBrandMark()
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Lanjutkan dengan Google",
+                        text = googleButtonLabel,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -464,7 +458,7 @@ fun LoginScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Lanjutkan dengan email",
+                        text = emailButtonLabel,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -487,22 +481,41 @@ fun LoginScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(top = 4.dp)
                 ) {
-                    Text(
-                        text = "Baru di my finlet? ",
-                        fontSize = 13.sp,
-                        color = Color(0xFF6B7280)
-                    )
-                    Text(
-                        text = "Buat akun",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF111315),
-                        modifier = Modifier.clickable {
-                            isRegisterMode = true
-                            errorText = null
-                            showEmailForm = true
-                        }
-                    )
+                    if (isRegisterMode) {
+                        Text(
+                            text = "Sudah punya akun? ",
+                            fontSize = 13.sp,
+                            color = Color(0xFF6B7280)
+                        )
+                        Text(
+                            text = "Masuk yuk",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF111315),
+                            modifier = Modifier.clickable {
+                                isRegisterMode = false
+                                errorText = null
+                                showEmailForm = false
+                            }
+                        )
+                    } else {
+                        Text(
+                            text = "Baru di my finlet? ",
+                            fontSize = 13.sp,
+                            color = Color(0xFF6B7280)
+                        )
+                        Text(
+                            text = "Buat akun",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF111315),
+                            modifier = Modifier.clickable {
+                                isRegisterMode = true
+                                errorText = null
+                                showEmailForm = true
+                            }
+                        )
+                    }
                 }
 
                 Text(
