@@ -364,12 +364,59 @@ fun MyFinletApp() {
                 persistNow()
                 infoMessage = "Kategori $cat dihapus"
             },
-            onUpdateCardBalance = { cardId, newBalance ->
+            onUpdateCardDetails = { cardId, bankOrProvider, cardName, category, newBalance, newLimit ->
                 val idx = cardsState.indexOfFirst { it.id == cardId }
                 if (idx >= 0) {
-                    cardsState[idx] = cardsState[idx].copy(availableBalance = newBalance)
+                    cardsState[idx] = cardsState[idx].copy(
+                        bankOrProvider = bankOrProvider,
+                        cardName = cardName,
+                        category = category,
+                        availableBalance = newBalance,
+                        creditLimit = newLimit
+                    )
                     persistNow()
-                    infoMessage = "Saldo kartu diperbarui"
+                    infoMessage = "Detail kartu diperbarui"
+                }
+            },
+            onUpdateTransactionDetails = { txId, title, amount, categoryTag, type, sourceCardId ->
+                val txIdx = transactionsState.indexOfFirst { it.id == txId }
+                if (txIdx >= 0) {
+                    val oldTx = transactionsState[txIdx]
+                    val oldSrcIdx = cardsState.indexOfFirst { it.id == oldTx.sourceCardId }
+                    if (oldSrcIdx >= 0) {
+                        val oldSrc = cardsState[oldSrcIdx]
+                        val reverted = when (oldTx.type) {
+                            TransactionType.PEMASUKAN -> (oldSrc.availableBalance - oldTx.amount).coerceAtLeast(0L)
+                            TransactionType.PENGELUARAN, TransactionType.TRANSFER -> oldSrc.availableBalance + oldTx.amount
+                        }
+                        cardsState[oldSrcIdx] = oldSrc.copy(availableBalance = reverted)
+                    }
+
+                    val updatedTx = oldTx.copy(
+                        title = title,
+                        amount = amount,
+                        categoryTag = categoryTag,
+                        type = type,
+                        sourceCardId = sourceCardId
+                    )
+                    transactionsState[txIdx] = updatedTx
+
+                    val newSrcIdx = cardsState.indexOfFirst { it.id == sourceCardId }
+                    if (newSrcIdx >= 0) {
+                        val newSrc = cardsState[newSrcIdx]
+                        val applied = when (type) {
+                            TransactionType.PEMASUKAN -> newSrc.availableBalance + amount
+                            TransactionType.PENGELUARAN, TransactionType.TRANSFER ->
+                                (newSrc.availableBalance - amount).coerceAtLeast(0L)
+                        }
+                        cardsState[newSrcIdx] = newSrc.copy(availableBalance = applied)
+                    }
+
+                    persistNow()
+                    if (type == TransactionType.PENGELUARAN) {
+                        checkBudgetAlert(categoryTag)
+                    }
+                    infoMessage = "Transaksi diperbarui"
                 }
             },
             onDeleteCard = { cardId ->
