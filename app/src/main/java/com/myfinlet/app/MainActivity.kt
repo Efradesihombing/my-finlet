@@ -1,7 +1,6 @@
 package com.myfinlet.app
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -25,6 +24,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.myfinlet.app.data.FinletLocalStorage
 import com.myfinlet.app.model.*
 import com.myfinlet.app.ui.components.*
@@ -33,7 +36,7 @@ import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -54,6 +57,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MyFinletApp() {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val storage = remember { FinletLocalStorage(context) }
     val savedSnapshot = remember { storage.loadSnapshot() }
 
@@ -83,6 +87,7 @@ fun MyFinletApp() {
     var showDemoBanner by remember { mutableStateOf(false) }
 
     var appLockEnabled by remember { mutableStateOf(savedSnapshot?.appLockEnabled ?: false) }
+    var biometricEnabled by remember { mutableStateOf(true) }
     var appLockPin by remember { mutableStateOf(savedSnapshot?.appLockPin ?: "") }
     var pinDraftInput by remember { mutableStateOf(savedSnapshot?.appLockPin ?: "") }
     var isUnlocked by remember { mutableStateOf(!(savedSnapshot?.appLockEnabled ?: false)) }
@@ -146,6 +151,16 @@ fun MyFinletApp() {
     }
 
     val hasUnreadNotifications = notificationsState.any { !it.isRead }
+
+    DisposableEffect(lifecycleOwner, appLockEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && appLockEnabled) {
+                isUnlocked = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     fun pushNotification(title: String, detail: String) {
         notificationsState.add(
@@ -222,6 +237,7 @@ fun MyFinletApp() {
     if (appLockEnabled && !isUnlocked) {
         AppLockScreen(
             expectedPin = appLockPin,
+            biometricEnabled = biometricEnabled,
             onUnlocked = { isUnlocked = true }
         )
         return
@@ -557,7 +573,6 @@ fun MyFinletApp() {
                         )
                     }
 
-                    // 1. Kenali my finlet
                     item {
                         SettingsSectionTitle("Kenali my finlet")
                         Card(
@@ -605,7 +620,6 @@ fun MyFinletApp() {
                         }
                     }
 
-                    // 2. Akun & Keamanan
                     item {
                         SettingsSectionTitle("Akun & Keamanan")
                         Card(
@@ -655,6 +669,28 @@ fun MyFinletApp() {
                                 }
 
                                 if (appLockEnabled) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("Sidik Jari / Biometrik", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                if (biometricEnabled) "Buka kunci dengan sidik jari" else "Hanya gunakan PIN",
+                                                fontSize = 12.sp,
+                                                color = Color(0xFF6B7280)
+                                            )
+                                        }
+                                        Switch(
+                                            checked = biometricEnabled,
+                                            onCheckedChange = {
+                                                biometricEnabled = it
+                                                infoMessage = if (it) "Biometrik aktif" else "Biometrik nonaktif"
+                                            }
+                                        )
+                                    }
+
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -717,7 +753,6 @@ fun MyFinletApp() {
                         }
                     }
 
-                    // 3. Manajemen Data
                     item {
                         SettingsSectionTitle("Manajemen Data")
                         Card(
@@ -780,7 +815,6 @@ fun MyFinletApp() {
                         }
                     }
 
-                    // 4. Preferensi & Tentang
                     item {
                         SettingsSectionTitle("Preferensi & Tentang")
                         Card(
