@@ -14,7 +14,11 @@ data class FinletSnapshot(
     val transactions: List<FinletTransaction>,
     val budgets: List<CategoryBudget>,
     val streakCount: Int,
-    val jpyToIdrRate: Long
+    val jpyToIdrRate: Long,
+    val appLockEnabled: Boolean = false,
+    val appLockPin: String = "",
+    val startTab: String = "Home",
+    val customCategories: List<String> = emptyList()
 )
 
 object DefaultBudgetsProvider {
@@ -24,6 +28,15 @@ object DefaultBudgetsProvider {
         CategoryBudget("Tagihan", 2_000_000L),
         CategoryBudget("Belanja", 2_000_000L),
         CategoryBudget("Umum", 1_500_000L)
+    )
+
+    fun defaultCategories(): List<String> = listOf(
+        "Makanan",
+        "Transport",
+        "Tagihan",
+        "Belanja",
+        "Tabungan",
+        "Umum"
     )
 }
 
@@ -172,6 +185,68 @@ object FinletJsonCodec {
                     )
                 }
             }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun encodeStringList(items: List<String>): String {
+        val arr = JSONArray()
+        items.forEach { arr.put(it) }
+        return arr.toString()
+    }
+
+    fun decodeStringList(json: String?): List<String>? {
+        if (json.isNullOrBlank()) return null
+        return try {
+            val arr = JSONArray(json)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i).trim()
+                    if (v.isNotEmpty()) add(v)
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun encodeSnapshot(snapshot: FinletSnapshot): String {
+        return JSONObject().apply {
+            put("cards", JSONArray(encodeCards(snapshot.cards)))
+            put("transactions", JSONArray(encodeTransactions(snapshot.transactions)))
+            put("budgets", JSONArray(encodeBudgets(snapshot.budgets)))
+            put("streakCount", snapshot.streakCount)
+            put("jpyToIdrRate", snapshot.jpyToIdrRate)
+            put("appLockEnabled", snapshot.appLockEnabled)
+            put("appLockPin", snapshot.appLockPin)
+            put("startTab", snapshot.startTab)
+            put("customCategories", JSONArray(encodeStringList(snapshot.customCategories)))
+        }.toString(2)
+    }
+
+    fun decodeSnapshot(raw: String?): FinletSnapshot? {
+        if (raw.isNullOrBlank()) return null
+        return try {
+            val root = JSONObject(raw)
+            val cards = decodeCards(root.optJSONArray("cards")?.toString()) ?: emptyList()
+            val txs = decodeTransactions(root.optJSONArray("transactions")?.toString()) ?: emptyList()
+            val budgets = decodeBudgets(root.optJSONArray("budgets")?.toString())
+                ?: DefaultBudgetsProvider.defaultBudgets()
+            val cats = decodeStringList(root.optJSONArray("customCategories")?.toString())
+                ?: DefaultBudgetsProvider.defaultCategories()
+
+            FinletSnapshot(
+                cards = cards,
+                transactions = txs,
+                budgets = budgets,
+                streakCount = root.optInt("streakCount", 0).coerceAtLeast(0),
+                jpyToIdrRate = root.optLong("jpyToIdrRate", 105L).coerceAtLeast(1L),
+                appLockEnabled = root.optBoolean("appLockEnabled", false),
+                appLockPin = root.optString("appLockPin", ""),
+                startTab = root.optString("startTab", "Home"),
+                customCategories = cats
+            )
         } catch (_: Exception) {
             null
         }
