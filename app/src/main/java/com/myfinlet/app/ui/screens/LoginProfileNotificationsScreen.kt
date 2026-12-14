@@ -1,145 +1,357 @@
 package com.myfinlet.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.myfinlet.app.model.FinletNotificationItem
 import com.myfinlet.app.model.UserAccountProfile
+
+private val MyFinletBrandFontFamily: FontFamily = FontFamily.Cursive
 
 @Composable
 fun LoginScreen(
     currentProfile: UserAccountProfile,
     onDismiss: () -> Unit,
-    onLoginSubmit: (name: String, email: String, activateDemo: Boolean) -> Unit
+    onLoginSubmit: (displayName: String, emailOrHandle: String, activateDemo: Boolean) -> Unit
 ) {
+    var showEmailForm by remember { mutableStateOf(false) }
+    var isRegisterMode by remember { mutableStateOf(false) }
     var nameInput by remember {
-        mutableStateOf(if (currentProfile.isLoggedIn) currentProfile.displayName else "Efrade")
+        mutableStateOf(if (currentProfile.isLoggedIn) currentProfile.displayName else "")
     }
     var emailInput by remember {
-        mutableStateOf(currentProfile.emailOrHandle)
+        mutableStateOf(if (currentProfile.isLoggedIn) currentProfile.emailOrHandle else "")
     }
-    var demoSwitch by remember { mutableStateOf(currentProfile.isDemoAccount) }
+    var activateDemo by remember { mutableStateOf(currentProfile.isDemoAccount) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var legalDialogTitle by remember { mutableStateOf<String?>(null) }
 
-    Surface(
-        color = Color(0xFFF5F6F8),
-        modifier = Modifier.fillMaxSize()
+    if (legalDialogTitle != null) {
+        AlertDialog(
+            onDismissRequest = { legalDialogTitle = null },
+            title = {
+                Text(
+                    text = legalDialogTitle.orEmpty(),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+            },
+            text = {
+                Text(
+                    text = if (legalDialogTitle == "Ketentuan Layanan") {
+                        "my finlet membantu mencatat keuangan pribadi, kartu, anggaran, dan transaksi secara lokal di perangkatmu."
+                    } else {
+                        "Data kartu, transaksi, PIN, dan snapshot kamu disimpan secara lokal di perangkat tanpa dikirim ke server pihak ketiga."
+                    },
+                    fontSize = 13.sp,
+                    color = Color(0xFF4B5563),
+                    lineHeight = 19.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { legalDialogTitle = null }) {
+                    Text("Mengerti")
+                }
+            }
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF5F6F8))
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
+        IconButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 16.dp, top = 12.dp)
+                .size(44.dp)
+                .background(Color.White, CircleShape)
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Kembali",
+                tint = Color(0xFF111315)
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.Close, contentDescription = "Tutup Login")
-                }
-                Text(
-                    text = "Masuk Akun",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF111315)
-                )
-                Spacer(modifier = Modifier.width(48.dp))
-            }
+            Spacer(modifier = Modifier.height(48.dp))
 
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Text(
+                    text = "myfinlet",
+                    fontFamily = MyFinletBrandFontFamily,
+                    fontStyle = FontStyle.Italic,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 46.sp,
+                    color = Color(0xFF432DD7),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+                Text(
+                    text = "by efrade",
+                    fontSize = 13.sp,
+                    color = Color(0xFF6B7280),
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Text(
+                    text = "Hai, senang bertemu lagi",
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF111315),
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "Masuk dan jadikan setiap sen berharga.",
+                    fontSize = 14.sp,
+                    color = Color(0xFF6B7280),
+                    textAlign = TextAlign.Center,
+                    lineHeight = 20.sp
+                )
+
+                if (showEmailForm) {
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White),
+                        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = if (isRegisterMode) "Buat akun my finlet" else "Masuk dengan email",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                color = Color(0xFF111315)
+                            )
+                            OutlinedTextField(
+                                value = nameInput,
+                                onValueChange = {
+                                    nameInput = it
+                                    errorText = null
+                                },
+                                label = { Text("Nama panggilan") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = emailInput,
+                                onValueChange = {
+                                    emailInput = it
+                                    errorText = null
+                                },
+                                label = { Text("Email atau @handle") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Muat data Akun Demo",
+                                    fontSize = 13.sp,
+                                    color = Color(0xFF111315)
+                                )
+                                Switch(
+                                    checked = activateDemo,
+                                    onCheckedChange = { activateDemo = it }
+                                )
+                            }
+                            if (errorText != null) {
+                                Text(
+                                    text = errorText.orEmpty(),
+                                    fontSize = 12.sp,
+                                    color = Color(0xFFDC2626)
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    val cleanName = nameInput.trim()
+                                    val cleanEmail = emailInput.trim()
+                                    if (cleanName.isEmpty() && cleanEmail.isEmpty()) {
+                                        errorText = "Isi nama atau email terlebih dahulu."
+                                    } else {
+                                        val finalName = cleanName.ifEmpty {
+                                            cleanEmail.substringBefore("@").ifEmpty { "Pengguna my finlet" }
+                                        }
+                                        val finalEmail = cleanEmail.ifEmpty { "user@myfinlet.local" }
+                                        onLoginSubmit(finalName, finalEmail, activateDemo)
+                                    }
+                                },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF111315)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                            ) {
+                                Text(
+                                    text = if (isRegisterMode) "Daftar & Lanjutkan" else "Lanjutkan",
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Button(
+                    onClick = {
+                        val finalName = nameInput.trim().ifEmpty { "Pengguna Google" }
+                        val finalEmail = emailInput.trim().ifEmpty { "google.user@myfinlet.local" }
+                        onLoginSubmit(finalName, finalEmail, activateDemo)
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF111315),
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
                 ) {
                     Text(
-                        text = "my finlet",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF2820D8)
+                        text = "G   Lanjutkan dengan Google",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        isRegisterMode = false
+                        showEmailForm = !showEmailForm
+                    },
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, Color(0xFFD1D5DB)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color.White,
+                        contentColor = Color(0xFF111315)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Email,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Masuk untuk menghubungkan profil lokal kamu di perangkat ini.",
+                        text = "Lanjutkan dengan email",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.padding(top = 2.dp)
+                ) {
+                    Text(
+                        text = "Lanjut tanpa akun",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF4B5563)
+                    )
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 4.dp)
+                ) {
+                    Text(
+                        text = "Baru di my finlet? ",
                         fontSize = 13.sp,
                         color = Color(0xFF6B7280)
                     )
-
-                    OutlinedTextField(
-                        value = nameInput,
-                        onValueChange = { nameInput = it },
-                        label = { Text("Nama Pengguna") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = emailInput,
-                        onValueChange = { emailInput = it },
-                        label = { Text("Email / ID Akun") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Muat Data Akun Demo",
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "Menampilkan contoh kartu & transaksi siap pakai",
-                                fontSize = 12.sp,
-                                color = Color(0xFF6B7280)
-                            )
+                    Text(
+                        text = "Buat akun",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF111315),
+                        modifier = Modifier.clickable {
+                            isRegisterMode = true
+                            showEmailForm = true
                         }
-                        Switch(
-                            checked = demoSwitch,
-                            onCheckedChange = { demoSwitch = it }
-                        )
-                    }
-
-                    Button(
-                        onClick = {
-                            val cleanName = nameInput.trim().ifEmpty { "Pengguna my finlet" }
-                            val cleanEmail = emailInput.trim().ifEmpty { "user@myfinlet.local" }
-                            onLoginSubmit(cleanName, cleanEmail, demoSwitch)
-                        },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF523CE8)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp)
-                    ) {
-                        Text(
-                            text = "Masuk ke my finlet",
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
-                    }
+                    )
                 }
+
+                Text(
+                    text = buildAnnotatedString {
+                        append("Dengan melanjutkan, kamu setuju dengan ")
+                        withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
+                            append("Ketentuan")
+                        }
+                        append(" dan ")
+                        withStyle(SpanStyle(textDecoration = TextDecoration.Underline)) {
+                            append("Kebijakan Privasi")
+                        }
+                        append(".")
+                    },
+                    fontSize = 11.sp,
+                    color = Color(0xFF6B7280),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .padding(top = 6.dp, bottom = 4.dp)
+                        .clickable { legalDialogTitle = "Ketentuan Layanan & Privasi" }
+                )
             }
         }
     }
@@ -156,293 +368,131 @@ fun ProfileScreen(
     onLogout: () -> Unit,
     onToggleDemoAccount: (Boolean) -> Unit
 ) {
-    Surface(
-        color = Color(0xFFF5F6F8),
-        modifier = Modifier.fillMaxSize()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF5F6F8))
+            .statusBarsPadding()
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Profil Akun",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF111315)
+            )
+            TextButton(onClick = onDismiss) {
+                Text("Tutup")
+            }
+        }
+
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Kembali")
-                }
-                Text(
-                    text = "Profil",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF111315)
-                )
-                TextButton(onClick = onOpenLogin) {
-                    Text(if (profile.isLoggedIn) "Ganti Akun" else "Login", fontWeight = FontWeight.SemiBold)
-                }
-            }
-
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Surface(
+                    shape = CircleShape,
+                    color = Color(0xFF523CE8).copy(alpha = 0.12f),
+                    modifier = Modifier.size(54.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFF2820D8),
-                            modifier = Modifier.size(54.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = profile.displayName,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF111315)
-                            )
-                            Text(
-                                text = profile.emailOrHandle,
-                                fontSize = 12.sp,
-                                color = Color(0xFF6B7280)
-                            )
-                            Text(
-                                text = if (profile.isLoggedIn) "Status: Terhubung" else "Status: Mode Tamu",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF523CE8)
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = Color(0xFFF1F3F5))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        ProfileStatBox(label = "Kartu", value = cardCount.toString())
-                        ProfileStatBox(label = "Transaksi", value = transactionCount.toString())
-                        ProfileStatBox(label = "Streak", value = "${streakCount}h")
-                    }
-
-                    HorizontalDivider(color = Color(0xFFF1F3F5))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Akun Demo", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = if (profile.isDemoAccount) {
-                                    "Aktif · Semua kartu & transaksi demo tampil"
-                                } else {
-                                    "Nonaktif · Tampilan bersih untuk user"
-                                },
-                                fontSize = 12.sp,
-                                color = Color(0xFF6B7280)
-                            )
-                        }
-                        Switch(
-                            checked = profile.isDemoAccount,
-                            onCheckedChange = onToggleDemoAccount
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = null,
+                            tint = Color(0xFF523CE8),
+                            modifier = Modifier.size(28.dp)
                         )
                     }
-
-                    if (profile.isLoggedIn) {
-                        OutlinedButton(
-                            onClick = onLogout,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Keluar dari Akun")
-                        }
-                    } else {
-                        Button(
-                            onClick = onOpenLogin,
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF523CE8)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Login, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Login Sekarang")
-                        }
-                    }
+                }
+                Column {
+                    Text(
+                        text = profile.displayName,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF111315)
+                    )
+                    Text(
+                        text = profile.emailOrHandle,
+                        fontSize = 13.sp,
+                        color = Color(0xFF6B7280)
+                    )
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun ProfileStatBox(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF111315))
-        Text(label, fontSize = 12.sp, color = Color(0xFF6B7280))
-    }
-}
-
-@Composable
-fun NotificationsScreen(
-    notifications: List<FinletNotificationItem>,
-    onDismiss: () -> Unit,
-    onMarkAllRead: () -> Unit,
-    onClearAll: () -> Unit,
-    onMarkItemRead: (String) -> Unit
-) {
-    Surface(
-        color = Color(0xFFF5F6F8),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                IconButton(onClick = onDismiss) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "Kembali")
-                }
-                Text(
-                    text = "Notifikasi",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF111315)
-                )
-                TextButton(onClick = onMarkAllRead) {
-                    Text("Baca Semua", fontSize = 12.sp)
-                }
-            }
-
-            if (notifications.isNotEmpty()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    TextButton(onClick = onClearAll) {
-                        Text("Hapus Semua", fontSize = 12.sp, color = Color(0xFFB91C1C))
-                    }
+                    Text("Jumlah Kartu", color = Color(0xFF6B7280), fontSize = 14.sp)
+                    Text(cardCount.toString(), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Jumlah Transaksi", color = Color(0xFF6B7280), fontSize = 14.sp)
+                    Text(transactionCount.toString(), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Streak Aktif", color = Color(0xFF6B7280), fontSize = 14.sp)
+                    Text("$streakCount hari", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+                HorizontalDivider(color = Color(0xFFF1F3F5))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Mode Akun Demo", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Switch(
+                        checked = profile.isDemoAccount,
+                        onCheckedChange = onToggleDemoAccount
+                    )
                 }
             }
+        }
 
-            if (notifications.isEmpty()) {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsNone,
-                            contentDescription = null,
-                            tint = Color(0xFF9CA3AF),
-                            modifier = Modifier.size(34.dp)
-                        )
-                        Text(
-                            text = "Tidak ada notifikasi",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = Color(0xFF111315)
-                        )
-                        Text(
-                            text = "Aktivitas kartu, transaksi, dan anggaran akan muncul di sini.",
-                            fontSize = 12.sp,
-                            color = Color(0xFF6B7280)
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    items(notifications, key = { it.id }) { item ->
-                        Card(
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (item.isRead) Color.White else Color(0xFFEEF0FF)
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = item.title,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = Color(0xFF111315)
-                                    )
-                                    Text(
-                                        text = item.timeLabel,
-                                        fontSize = 11.sp,
-                                        color = Color(0xFF6B7280)
-                                    )
-                                }
-                                Text(
-                                    text = item.detail,
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF4B5563)
-                                )
-                                if (!item.isRead) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End
-                                    ) {
-                                        TextButton(onClick = { onMarkItemRead(item.id) }) {
-                                            Text("Tandai Dibaca", fontSize = 11.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedButton(
+                onClick = onOpenLogin,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Ganti Akun")
+            }
+            Button(
+                onClick = onLogout,
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF111315)),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text("Keluar")
             }
         }
     }
