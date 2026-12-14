@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -100,9 +101,12 @@ fun MyFinletApp() {
     var startTabLabel by remember { mutableStateOf(initialStartTab) }
     var categoryMenuExpanded by remember { mutableStateOf(false) }
 
+    var dismissedInitialLogin by rememberSaveable { mutableStateOf(false) }
+    var showLoginScreen by remember {
+        mutableStateOf(!(savedSnapshot?.appLockEnabled ?: false) && !dismissedInitialLogin)
+    }
     var showCardStudio by remember { mutableStateOf(false) }
     var showTransactionSheet by remember { mutableStateOf(false) }
-    var showLoginScreen by remember { mutableStateOf(false) }
     var showProfileScreen by remember { mutableStateOf(false) }
     var showNotificationsScreen by remember { mutableStateOf(false) }
     var showDataManageScreen by remember { mutableStateOf(false) }
@@ -445,7 +449,10 @@ fun MyFinletApp() {
     if (showLoginScreen) {
         LoginScreen(
             currentProfile = profile,
-            onDismiss = { showLoginScreen = false },
+            onDismiss = {
+                dismissedInitialLogin = true
+                showLoginScreen = false
+            },
             onLoginSubmit = { name, email, activateDemo ->
                 profile = UserAccountProfile(
                     isLoggedIn = true,
@@ -456,6 +463,7 @@ fun MyFinletApp() {
                 if (activateDemo) {
                     applyDemoAccount(true)
                 }
+                dismissedInitialLogin = true
                 showLoginScreen = false
                 pushNotification("Login Berhasil", "Selamat datang kembali, $name.")
                 infoMessage = "Masuk sebagai $name"
@@ -483,7 +491,9 @@ fun MyFinletApp() {
                     isDemoAccount = false
                 )
                 applyDemoAccount(false)
+                dismissedInitialLogin = false
                 showProfileScreen = false
+                showLoginScreen = true
                 infoMessage = "Berhasil keluar dari akun"
             },
             onToggleDemoAccount = { enabled ->
