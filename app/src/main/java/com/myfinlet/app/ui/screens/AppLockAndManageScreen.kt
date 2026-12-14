@@ -7,7 +7,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -68,7 +72,7 @@ fun AppLockScreen(
                         color = Color(0xFF111315)
                     )
                     Text(
-                        text = "Masukkan PIN 4 digit untuk membuka aplikasi.",
+                        text = "Masukkan PIN untuk membuka aplikasi.",
                         fontSize = 12.sp,
                         color = Color(0xFF6B7280)
                     )
@@ -151,7 +155,7 @@ fun DataManagementScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Kembali")
+                        Icon(Icons.Default.Close, contentDescription = "Kembali")
                     }
                     Text(
                         text = "Kelola Data & Kategori",
@@ -163,7 +167,6 @@ fun DataManagementScreen(
                 }
             }
 
-            // Kategori Kustom
             item {
                 Card(
                     shape = RoundedCornerShape(22.dp),
@@ -210,7 +213,7 @@ fun DataManagementScreen(
                                 if (categories.size > 1) {
                                     IconButton(onClick = { onRemoveCategory(cat) }) {
                                         Icon(
-                                            Icons.Default.DeleteOutline,
+                                            Icons.Default.Delete,
                                             contentDescription = "Hapus $cat",
                                             tint = Color(0xFFB91C1C),
                                             modifier = Modifier.size(18.dp)
@@ -223,7 +226,6 @@ fun DataManagementScreen(
                 }
             }
 
-            // Edit & Hapus Kartu
             item {
                 Text("Kartu Aktif (${cards.size})", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
@@ -276,7 +278,7 @@ fun DataManagementScreen(
                                 }
                                 IconButton(onClick = { onDeleteCard(card.id) }) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
+                                        imageVector = Icons.Default.Delete,
                                         contentDescription = "Hapus Kartu",
                                         tint = Color(0xFFB91C1C),
                                         modifier = Modifier.size(18.dp)
@@ -289,7 +291,7 @@ fun DataManagementScreen(
                             OutlinedTextField(
                                 value = balanceDraft,
                                 onValueChange = { balanceDraft = it.filter { ch -> ch.isDigit() } },
-                                label = { Text("Saldo Baru (${card.currency.code})", fontSize = 12.sp) },
+                                label = { Text("Saldo Baru (${card.currency.name})", fontSize = 12.sp) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
@@ -299,7 +301,6 @@ fun DataManagementScreen(
                 }
             }
 
-            // Hapus Transaksi
             item {
                 Text("Riwayat Transaksi (${transactions.size})", fontWeight = FontWeight.Bold, fontSize = 15.sp)
             }
@@ -327,7 +328,7 @@ fun DataManagementScreen(
                         }
                         IconButton(onClick = { onDeleteTransaction(tx.id) }) {
                             Icon(
-                                imageVector = Icons.Default.DeleteOutline,
+                                imageVector = Icons.Default.Delete,
                                 contentDescription = "Hapus Transaksi",
                                 tint = Color(0xFFB91C1C),
                                 modifier = Modifier.size(18.dp)
