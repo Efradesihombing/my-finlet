@@ -4,6 +4,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -14,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -53,7 +55,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -63,6 +67,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -75,12 +80,13 @@ import com.myfinlet.app.model.*
 import com.myfinlet.app.ui.components.*
 import com.myfinlet.app.ui.screens.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
-import kotlin.math.abs
+import kotlin.math.roundToInt
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1494,7 +1500,7 @@ fun MyFinletApp() {
                     onTurnOff = { applyDemoAccount(false) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
-                LiquidGlassIos26BottomBar(
+                FinletInstagramStyleLiquidBottomBar(
                     selectedTab = bottomTab,
                     onSelectTab = { tab ->
                         bottomTab = tab
@@ -1603,6 +1609,221 @@ fun MyFinletApp() {
     }
 }
 
+/**
+ * Navigasi bawah bergaya kapsul putih seperti foto pertama[span_5](start_span)[span_5](end_span),
+ * dengan tetap mempertahankan seluruh fungsi tab myfinlet, tombol '+',
+ * usapan cairan liquid (swipe) antar tab, serta animasi perpindahan ikon[span_6](start_span)[span_6](end_span).
+ */
+@Composable
+private fun FinletInstagramStyleLiquidBottomBar(
+    selectedTab: FinletBottomTab,
+    onSelectTab: (FinletBottomTab) -> Unit,
+    onAddClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val navTabs = remember {
+        listOf(
+            FinletBottomTab.HOME to ("Home" to Icons.Default.Home),
+            FinletBottomTab.CARDS to ("Kartu" to Icons.Default.CreditCard),
+            FinletBottomTab.WALLET to ("Dompet" to Icons.Default.AccountBalanceWallet),
+            FinletBottomTab.SEARCH to ("Cari" to Icons.Default.Search),
+            FinletBottomTab.SETTINGS to ("Setelan" to Icons.Default.Settings)
+        )
+    }
+    val selectedIndex = navTabs.indexOfFirst { it.first == selectedTab }.coerceAtLeast(0)
+    val coroutineScope = rememberCoroutineScope()
+
+    var pillWidthPx by remember { mutableFloatStateOf(0f) }
+    var pillHeightPx by remember { mutableFloatStateOf(0f) }
+    val bubbleOffsetPx = remember { Animatable(0f) }
+    var isSwipingBubble by remember { mutableStateOf(false) }
+
+    val slotWidthPx = if (pillWidthPx > 0f) pillWidthPx / navTabs.size.toFloat() else 0f
+
+    LaunchedEffect(selectedIndex, slotWidthPx, isSwipingBubble) {
+        if (!isSwipingBubble && slotWidthPx > 0f) {
+            bubbleOffsetPx.animateTo(
+                targetValue = selectedIndex * slotWidthPx,
+                animationSpec = spring(
+                    dampingRatio = 0.76f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
+            )
+        }
+    }
+
+    val activeIndexByDrag by remember {
+        derivedStateOf {
+            if (slotWidthPx <= 0f) selectedIndex
+            else ((bubbleOffsetPx.value + slotWidthPx * 0.5f) / slotWidthPx)
+                .toInt()
+                .coerceIn(0, navTabs.lastIndex)
+        }
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(62.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+                .border(1.dp, Color(0xFFECEEF2), CircleShape)
+                .padding(4.dp)
+                .onSizeChanged { size ->
+                    pillWidthPx = size.width.toFloat()
+                    pillHeightPx = size.height.toFloat()
+                }
+                .pointerInput(slotWidthPx, navTabs.size) {
+                    if (slotWidthPx <= 0f) return@pointerInput
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            isSwipingBubble = true
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            val maxOffset = (navTabs.lastIndex * slotWidthPx).coerceAtLeast(0f)
+                            val next = (bubbleOffsetPx.value + dragAmount).coerceIn(0f, maxOffset)
+                            coroutineScope.launch {
+                                bubbleOffsetPx.snapTo(next)
+                            }
+                        },
+                        onDragEnd = {
+                            isSwipingBubble = false
+                            val targetIdx = ((bubbleOffsetPx.value + slotWidthPx * 0.5f) / slotWidthPx)
+                                .toInt()
+                                .coerceIn(0, navTabs.lastIndex)
+                            coroutineScope.launch {
+                                bubbleOffsetPx.animateTo(
+                                    targetValue = targetIdx * slotWidthPx,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.74f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
+                            onSelectTab(navTabs[targetIdx].first)
+                        },
+                        onDragCancel = {
+                            isSwipingBubble = false
+                            coroutineScope.launch {
+                                bubbleOffsetPx.animateTo(
+                                    targetValue = selectedIndex * slotWidthPx,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.76f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
+                        }
+                    )
+                }
+        ) {
+            if (slotWidthPx > 0f && pillHeightPx > 0f) {
+                val bubbleWidthDp = with(LocalDensity.current) { slotWidthPx.toDp() }
+                val bubbleHeightDp = with(LocalDensity.current) { pillHeightPx.toDp() }
+                val bubbleScale by animateFloatAsState(
+                    targetValue = if (isSwipingBubble) 1.04f else 1f,
+                    animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+                    label = "liquidBubbleScale"
+                )
+
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(bubbleOffsetPx.value.roundToInt(), 0) }
+                        .width(bubbleWidthDp)
+                        .height(bubbleHeightDp)
+                        .graphicsLayer {
+                            scaleX = bubbleScale
+                            scaleY = bubbleScale
+                        }
+                        .clip(CircleShape)
+                        .background(Color(0xFFF1F3F6))
+                        .border(1.dp, Color(0xFFE4E7EC), CircleShape)
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                navTabs.forEachIndexed { idx, (tab, meta) ->
+                    val (label, icon) = meta
+                    val isHighlighted = if (isSwipingBubble) idx == activeIndexByDrag else tab == selectedTab
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (isHighlighted) 1.08f else 0.96f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        label = "navIconScale_$label"
+                    )
+                    val iconTint = if (isHighlighted) Color(0xFF111315) else Color(0xFF4B5563)
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                onSelectTab(tab)
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = label,
+                            tint = iconTint,
+                            modifier = Modifier
+                                .size(21.dp)
+                                .graphicsLayer {
+                                    scaleX = iconScale
+                                    scaleY = iconScale
+                                }
+                        )
+                        if (isHighlighted) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = label,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF111315),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Surface(
+            shape = CircleShape,
+            color = Color(0xFF674CE8),
+            shadowElevation = 4.dp,
+            modifier = Modifier
+                .size(62.dp)
+                .clickable(onClick = onAddClick)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = "Tambah Transaksi",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun FinletDemoGlassBanner(
     visible: Boolean,
@@ -1667,8 +1888,8 @@ private fun FinletDemoGlassBanner(
 }
 
 /**
- * Sheet dengan smooth dragging, spring physics, nested scrolling yang selaras,
- * serta elastic overscroll tanpa konflik gesture.
+ * Sheet dengan Animatable berbasis pixel + graphicsLayer translationY
+ * agar scrolling & dragging tidak nyangkut, tidak patah-patah, dan responsif.
  */
 @Composable
 private fun FinletLiquidBottomSheetContainer(
@@ -1682,53 +1903,51 @@ private fun FinletLiquidBottomSheetContainer(
         scrollConnection: NestedScrollConnection
     ) -> Unit
 ) {
-    var liveFraction by remember { mutableFloatStateOf(initialFraction) }
-    var overscrollOffsetPx by remember { mutableFloatStateOf(0f) }
-    var isDraggingSheet by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    var containerHeightPx by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(forceExpanded) {
-        if (forceExpanded) {
-            isDraggingSheet = false
-            liveFraction = 1f
+    val initialOffsetPx = remember(initialFraction, containerHeightPx) {
+        if (containerHeightPx > 0f) containerHeightPx * (1f - initialFraction.coerceIn(0.4f, 1f)) else 0f
+    }
+
+    // topOffsetPx = 0f berarti layar penuh; topOffsetPx = initialOffsetPx berarti tinggi awal sheet
+    val topOffsetPx = remember { Animatable(0f) }
+    val overscrollPx = remember { Animatable(0f) }
+    var initializedForSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(containerHeightPx, initialFraction) {
+        if (containerHeightPx > 0f && !initializedForSheet) {
+            val startY = if (forceExpanded) 0f else containerHeightPx * (1f - initialFraction.coerceIn(0.4f, 1f))
+            topOffsetPx.snapTo(startY)
+            initializedForSheet = true
         }
     }
 
-    val targetFraction = if (forceExpanded) 1f else liveFraction.coerceIn(initialFraction, 1f)
-    val animatedFraction by animateFloatAsState(
-        targetValue = targetFraction,
-        animationSpec = if (isDraggingSheet) {
-            tween(durationMillis = 16)
-        } else {
-            spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMediumLow
+    LaunchedEffect(forceExpanded, containerHeightPx) {
+        if (forceExpanded && containerHeightPx > 0f) {
+            topOffsetPx.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                )
             )
-        },
-        label = "sheetSpringFraction"
-    )
+        }
+    }
 
-    val animatedOverscrollPx by animateFloatAsState(
-        targetValue = overscrollOffsetPx,
-        animationSpec = if (isDraggingSheet) {
-            tween(durationMillis = 16)
-        } else {
-            spring(
-                dampingRatio = 0.72f,
-                stiffness = Spring.StiffnessMedium
-            )
-        },
-        label = "sheetElasticOverscroll"
-    )
-
-    val scrollConnection = remember(initialFraction) {
+    val scrollConnection = remember(initialOffsetPx) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < 0f && liveFraction < 1f) {
-                    isDraggingSheet = true
-                    overscrollOffsetPx = 0f
-                    val deltaFraction = (-available.y) / 760f
-                    liveFraction = (liveFraction + deltaFraction).coerceIn(initialFraction, 1f)
-                    return Offset(0f, available.y * 0.55f)
+                // Geser jari ke atas (available.y < 0) saat sheet belum penuh -> tarik sheet naik hingga penuh
+                if (available.y < 0f && topOffsetPx.value > 0.5f) {
+                    val nextTop = (topOffsetPx.value + available.y).coerceIn(0f, initialOffsetPx)
+                    val consumedY = nextTop - topOffsetPx.value
+                    coroutineScope.launch {
+                        topOffsetPx.snapTo(nextTop)
+                        if (overscrollPx.value != 0f) overscrollPx.snapTo(0f)
+                    }
+                    return Offset(0f, consumedY)
                 }
                 return Offset.Zero
             }
@@ -1738,74 +1957,93 @@ private fun FinletLiquidBottomSheetContainer(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (available.y > 0f) {
-                    if (liveFraction > initialFraction && isAtScrollTop()) {
-                        isDraggingSheet = true
-                        val deltaFraction = available.y / 760f
-                        liveFraction = (liveFraction - deltaFraction).coerceIn(initialFraction, 1f)
-                        return Offset(0f, available.y * 0.55f)
-                    } else if (isAtScrollTop()) {
-                        isDraggingSheet = true
-                        val damped = available.y * 0.28f
-                        overscrollOffsetPx = (overscrollOffsetPx + damped).coerceIn(0f, 110f)
-                        return Offset(0f, available.y * 0.35f)
+                // Jika konten sudah di puncak dan jari menarik ke bawah (available.y > 0)
+                if (available.y > 0f && isAtScrollTop()) {
+                    if (topOffsetPx.value < initialOffsetPx - 0.5f) {
+                        val nextTop = (topOffsetPx.value + available.y).coerceIn(0f, initialOffsetPx)
+                        val consumedY = nextTop - topOffsetPx.value
+                        coroutineScope.launch {
+                            topOffsetPx.snapTo(nextTop)
+                        }
+                        return Offset(0f, consumedY)
+                    } else {
+                        val nextOver = (overscrollPx.value + available.y * 0.35f).coerceIn(0f, 120f)
+                        coroutineScope.launch {
+                            overscrollPx.snapTo(nextOver)
+                        }
+                        return Offset(0f, available.y * 0.4f)
                     }
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                isDraggingSheet = false
-                overscrollOffsetPx = 0f
-                if (available.y < -320f) {
-                    liveFraction = 1f
-                } else if (available.y > 420f && liveFraction <= initialFraction + 0.06f && isAtScrollTop()) {
-                    liveFraction = initialFraction
+                overscrollPx.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = 0.75f,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+                if (available.y < -350f) {
+                    topOffsetPx.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
+                } else if (available.y > 500f && topOffsetPx.value >= initialOffsetPx * 0.85f && isAtScrollTop()) {
+                    topOffsetPx.animateTo(
+                        targetValue = initialOffsetPx,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    )
                 }
                 return Velocity.Zero
             }
         }
     }
 
-    val isExpanded = animatedFraction >= 0.92f
-    val backdropAlpha by animateFloatAsState(
-        targetValue = 0.38f + ((animatedFraction - initialFraction) / (1f - initialFraction).coerceAtLeast(0.05f))
-            .coerceIn(0f, 1f) * 0.14f,
-        animationSpec = tween(durationMillis = 120),
-        label = "backdropAlpha"
-    )
+    val isExpanded = containerHeightPx > 0f && topOffsetPx.value <= containerHeightPx * 0.08f
+    val progressExpanded = if (initialOffsetPx > 0f) {
+        1f - (topOffsetPx.value / initialOffsetPx).coerceIn(0f, 1f)
+    } else {
+        1f
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFD6D8DE).copy(alpha = backdropAlpha))
+            .background(Color(0xFFD6D8DE).copy(alpha = 0.38f + progressExpanded * 0.14f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onDismiss
             )
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .padding(top = 12.dp)
+                .onSizeChanged { size ->
+                    containerHeightPx = size.height.toFloat()
+                }
         ) {
-            val currentHeight = maxHeight * animatedFraction.coerceIn(0.55f, 1f)
+            val currentTopDp = with(density) {
+                (topOffsetPx.value + overscrollPx.value).coerceAtLeast(0f).toDp()
+            }
 
             Surface(
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 color = Color(0xFFF6F7F9),
-                shadowElevation = 14.dp,
+                shadowElevation = 12.dp,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(currentHeight)
-                    .graphicsLayer {
-                        translationY = animatedOverscrollPx
-                        val stretch = 1f + (abs(animatedOverscrollPx) / 2800f).coerceAtMost(0.025f)
-                        scaleY = stretch
-                    }
+                    .fillMaxSize()
+                    .padding(top = currentTopDp)
                     .nestedScroll(scrollConnection)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -1817,37 +2055,65 @@ private fun FinletLiquidBottomSheetContainer(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .pointerInput(initialFraction) {
-                                var dragDelta = 0f
+                            .pointerInput(initialOffsetPx) {
+                                var totalDragY = 0f
                                 detectVerticalDragGestures(
                                     onDragStart = {
-                                        dragDelta = 0f
-                                        isDraggingSheet = true
+                                        totalDragY = 0f
                                     },
                                     onVerticalDrag = { change, amount ->
                                         change.consume()
-                                        dragDelta += amount
-                                        if (amount < 0f || liveFraction > initialFraction) {
-                                            liveFraction = (liveFraction - amount / 720f)
-                                                .coerceIn(initialFraction, 1f)
-                                            overscrollOffsetPx = 0f
-                                        } else {
-                                            overscrollOffsetPx = (overscrollOffsetPx + amount * 0.30f)
-                                                .coerceIn(0f, 110f)
+                                        totalDragY += amount
+                                        coroutineScope.launch {
+                                            if (amount < 0f || topOffsetPx.value < initialOffsetPx) {
+                                                val nextTop = (topOffsetPx.value + amount).coerceIn(0f, initialOffsetPx)
+                                                topOffsetPx.snapTo(nextTop)
+                                                overscrollPx.snapTo(0f)
+                                            } else {
+                                                val nextOver = (overscrollPx.value + amount * 0.35f).coerceIn(0f, 120f)
+                                                overscrollPx.snapTo(nextOver)
+                                            }
                                         }
                                     },
                                     onDragEnd = {
-                                        isDraggingSheet = false
-                                        overscrollOffsetPx = 0f
-                                        when {
-                                            dragDelta < -25f -> liveFraction = 1f
-                                            dragDelta > 110f && liveFraction <= initialFraction + 0.04f -> onDismiss()
-                                            dragDelta > 35f -> liveFraction = initialFraction
+                                        coroutineScope.launch {
+                                            overscrollPx.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = spring(
+                                                    dampingRatio = 0.75f,
+                                                    stiffness = Spring.StiffnessMediumLow
+                                                )
+                                            )
+                                            when {
+                                                totalDragY < -24f -> {
+                                                    topOffsetPx.animateTo(
+                                                        targetValue = 0f,
+                                                        animationSpec = spring(
+                                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                                            stiffness = Spring.StiffnessMediumLow
+                                                        )
+                                                    )
+                                                }
+                                                totalDragY > 130f && topOffsetPx.value >= initialOffsetPx - 8f -> {
+                                                    onDismiss()
+                                                }
+                                                else -> {
+                                                    topOffsetPx.animateTo(
+                                                        targetValue = initialOffsetPx,
+                                                        animationSpec = spring(
+                                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                                            stiffness = Spring.StiffnessMediumLow
+                                                        )
+                                                    )
+                                                }
+                                            }
                                         }
                                     },
                                     onDragCancel = {
-                                        isDraggingSheet = false
-                                        overscrollOffsetPx = 0f
+                                        coroutineScope.launch {
+                                            overscrollPx.animateTo(0f)
+                                            topOffsetPx.animateTo(initialOffsetPx)
+                                        }
                                     }
                                 )
                             }
@@ -1864,8 +2130,15 @@ private fun FinletLiquidBottomSheetContainer(
                     }
 
                     content(isExpanded, {
-                        isDraggingSheet = false
-                        liveFraction = 1f
+                        coroutineScope.launch {
+                            topOffsetPx.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            )
+                        }
                     }, scrollConnection)
                 }
             }
@@ -3956,7 +4229,6 @@ private fun FinletCardDetailLiquidSheet(
                                 }
                             }
 
-                            // Dropdown Menu putih polos dengan sudut membulat dan divider pemisah kelompok
                             DropdownMenu(
                                 expanded = moreMenuExpanded,
                                 onDismissRequest = { moreMenuExpanded = false },
