@@ -1606,7 +1606,6 @@ private fun FinletAddCardSheetScreen(
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Drag handle di bagian atas sheet
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
@@ -1620,7 +1619,6 @@ private fun FinletAddCardSheetScreen(
                     )
                 }
 
-                // Baris atas: X | Tambah Kartu | ✓
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1668,7 +1666,6 @@ private fun FinletAddCardSheetScreen(
                                         id = "card_${System.currentTimeMillis()}",
                                         bankOrProvider = cleanBank,
                                         cardName = cleanName,
-                                        last4Digits = "8840",
                                         category = resolvedCategory,
                                         currency = selectedCurrency,
                                         availableBalance = parsedAmount,
@@ -1677,9 +1674,8 @@ private fun FinletAddCardSheetScreen(
                                         } else {
                                             parsedAmount
                                         },
-                                        gradientStartHex = activeSwatch.startColor.value,
-                                        gradientEndHex = activeSwatch.endColor.value,
-                                        isLocked = false
+                                        primaryColor = activeSwatch.startColor.value,
+                                        secondaryColor = activeSwatch.endColor.value
                                     )
                                 )
                             }
@@ -1695,7 +1691,6 @@ private fun FinletAddCardSheetScreen(
                     }
                 }
 
-                // Pratinjau kartu interaktif
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1708,7 +1703,6 @@ private fun FinletAddCardSheetScreen(
                         )
                         .padding(20.dp)
                 ) {
-                    // Chip emas di kiri atas
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -1718,7 +1712,6 @@ private fun FinletAddCardSheetScreen(
                             .background(Color(0xFFE7C778))
                     )
 
-                    // Identitas my finlet di kanan atas
                     Text(
                         text = "my finlet",
                         fontSize = 12.sp,
@@ -1727,7 +1720,6 @@ private fun FinletAddCardSheetScreen(
                         modifier = Modifier.align(Alignment.TopEnd)
                     )
 
-                    // Jenis kartu di kanan bawah
                     Text(
                         text = selectedKind.label.uppercase(Locale.ROOT),
                         fontSize = 11.sp,
@@ -1737,7 +1729,6 @@ private fun FinletAddCardSheetScreen(
                         modifier = Modifier.align(Alignment.BottomEnd)
                     )
 
-                    // Nama bank & produk di kiri bawah
                     Column(
                         modifier = Modifier.align(Alignment.BottomStart),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1756,7 +1747,6 @@ private fun FinletAddCardSheetScreen(
                     }
                 }
 
-                // Baris pemilih warna & aksi cepat
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1885,7 +1875,6 @@ private fun FinletAddCardSheetScreen(
                     }
                 }
 
-                // Kartu input Bank & Nama Produk
                 Card(
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -1961,7 +1950,6 @@ private fun FinletAddCardSheetScreen(
                     }
                 }
 
-                // Pemilih jenis kartu
                 Surface(
                     shape = CircleShape,
                     color = Color.White,
@@ -1996,7 +1984,6 @@ private fun FinletAddCardSheetScreen(
                     }
                 }
 
-                // Mata uang & saldo/limit
                 Card(
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -2106,7 +2093,6 @@ private fun FinletAddCardSheetScreen(
                     }
                 }
 
-                // Chip jadwal & opsi tambahan
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp),
