@@ -1674,8 +1674,8 @@ private fun FinletAddCardSheetScreen(
                                         } else {
                                             parsedAmount
                                         },
-                                        primaryColor = activeSwatch.startColor.value,
-                                        secondaryColor = activeSwatch.endColor.value
+                                        primaryColor = activeSwatch.startColor,
+                                        secondaryColor = activeSwatch.endColor
                                     )
                                 )
                             }
