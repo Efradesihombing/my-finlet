@@ -1502,7 +1502,7 @@ fun MyFinletApp() {
                                     type = TransactionType.PEMASUKAN,
                                     categoryTag = "Tagihan",
                                     sourceCardId = current.id,
-                                    dateLabel = "Hari ini"
+                                    sourceCardLabel = "${current.bankOrProvider} · ${current.cardName}"
                                 )
                             )
                             persistNow()
@@ -1998,7 +1998,7 @@ private fun FinletAddCardBottomSheet(
 
     LaunchedEffect(dueDay, showDueDayGrid) {
         if (showDueDayGrid) {
-            delay(550L) // < 0.90 detik otomatis menutup grid setelah memilih tanggal
+            delay(550L)
             showDueDayGrid = false
         }
     }
@@ -2041,13 +2041,12 @@ private fun FinletAddCardBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 560.dp) // Posisi awal sheet naik lebih tinggi hingga menutupi bagian Kredit
+                .heightIn(min = 560.dp)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = 18.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Baris header: X | Tambah Kartu | ✓
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2124,7 +2123,6 @@ private fun FinletAddCardBottomSheet(
                 }
             }
 
-            // Notifikasi peringatan di bawah tulisan "Tambah Kartu" jika data belum lengkap
             AnimatedVisibility(visible = showMissingDataAlert) {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -2165,7 +2163,6 @@ private fun FinletAddCardBottomSheet(
                 }
             }
 
-            // Pratinjau kartu interaktif dengan chip SIM
             CardGraphicArtwork(
                 template = selectedTemplate,
                 startColor = previewStartColor,
@@ -2178,7 +2175,6 @@ private fun FinletAddCardBottomSheet(
                     .height(186.dp)
             )
 
-            // Baris kontrol: Warna | Desain | Memo
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2247,7 +2243,6 @@ private fun FinletAddCardBottomSheet(
                     }
                 }
 
-                // Tombol "Desain" dengan ikon kartu mini
                 Surface(
                     shape = CircleShape,
                     color = Color.White,
@@ -2305,7 +2300,6 @@ private fun FinletAddCardBottomSheet(
                 }
             }
 
-            // Input polos tanpa kotak tebal untuk Bank, Nama produk, dan Catatan
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -2346,7 +2340,6 @@ private fun FinletAddCardBottomSheet(
                 }
             }
 
-            // Segmented control jenis kartu
             Surface(
                 shape = CircleShape,
                 color = Color.White,
@@ -2381,7 +2374,6 @@ private fun FinletAddCardBottomSheet(
                 }
             }
 
-            // Mata uang & limit kredit/saldo awal polos
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -2467,13 +2459,11 @@ private fun FinletAddCardBottomSheet(
                 }
             }
 
-            // Chip jadwal & grid interaktif
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // Tombol Jatuh tempo · X
                 Surface(
                     shape = CircleShape,
                     color = Color.White,
@@ -2509,7 +2499,6 @@ private fun FinletAddCardBottomSheet(
                     }
                 }
 
-                // Grid tanggal 1..31 yang menghilang otomatis < 0.90 detik setelah dipilih
                 AnimatedVisibility(visible = showDueDayGrid) {
                     Card(
                         shape = RoundedCornerShape(22.dp),
@@ -2557,7 +2546,6 @@ private fun FinletAddCardBottomSheet(
                     }
                 }
 
-                // Tanggal cetak tagihan
                 Surface(
                     shape = CircleShape,
                     color = Color.White,
@@ -2592,7 +2580,6 @@ private fun FinletAddCardBottomSheet(
                     }
                 }
 
-                // Tombol Ditagih setelah · X hari / Mati
                 Surface(
                     shape = CircleShape,
                     color = Color.White,
@@ -2632,7 +2619,6 @@ private fun FinletAddCardBottomSheet(
                     }
                 }
 
-                // Grid Mati + 1..7 hari dengan caption orisinal myfinlet
                 AnimatedVisibility(visible = showBillingDelayGrid) {
                     Card(
                         shape = RoundedCornerShape(22.dp),
@@ -2900,7 +2886,6 @@ private fun FinletCardDetailBottomSheet(
                 contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Header navigasi: < | < Des 2026 v > | Cari & ...
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2988,7 +2973,6 @@ private fun FinletCardDetailBottomSheet(
                     }
                 }
 
-                // Kartu besar dengan chip SIM
                 item {
                     CardGraphicArtwork(
                         template = matchingTemplate,
@@ -3003,7 +2987,6 @@ private fun FinletCardDetailBottomSheet(
                     )
                 }
 
-                // Kartu Sisa limit, progress bar, & Tagihan / Jatuh tempo
                 item {
                     Card(
                         shape = RoundedCornerShape(22.dp),
@@ -3131,7 +3114,6 @@ private fun FinletCardDetailBottomSheet(
                     }
                 }
 
-                // Menu Convert Limit
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
@@ -3181,7 +3163,6 @@ private fun FinletCardDetailBottomSheet(
                     }
                 }
 
-                // Ringkasan bank & limit kartu
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),
@@ -3256,7 +3237,6 @@ private fun FinletCardDetailBottomSheet(
                     }
                 }
 
-                // Riwayat transaksi kartu
                 if (cardTransactions.isEmpty()) {
                     item {
                         Card(
@@ -3286,7 +3266,7 @@ private fun FinletCardDetailBottomSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = tx.dateLabel,
+                                    text = tx.sourceCardLabel.ifBlank { card.bankOrProvider },
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = Color(0xFF6B7280)
@@ -3360,7 +3340,6 @@ private fun FinletCardDetailBottomSheet(
                 }
             }
 
-            // Bar aksi bawah: Lunas | Ubah Limit | +
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -4065,4 +4044,4 @@ private fun MetricRow(label: String, value: String) {
         Text(label, color = Color(0xFF6B7280), fontSize = 14.sp)
         Text(value, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     }
-}
+} 
