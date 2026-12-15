@@ -4,8 +4,10 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -46,6 +48,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -77,6 +80,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
+import kotlin.math.abs
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -629,7 +633,10 @@ fun MyFinletApp() {
 
     val backgroundBlurRadius by animateDpAsState(
         targetValue = if (anyLiquidSheetOpen) 18.dp else 0.dp,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
         label = "liquidGlassBlur"
     )
 
@@ -1132,11 +1139,20 @@ fun MyFinletApp() {
                                     DropdownMenu(
                                         expanded = categoryMenuExpanded,
                                         onDismissRequest = { categoryMenuExpanded = false },
-                                        containerColor = Color.White.copy(alpha = 0.88f)
+                                        shape = RoundedCornerShape(18.dp),
+                                        containerColor = Color.White,
+                                        tonalElevation = 0.dp,
+                                        shadowElevation = 6.dp
                                     ) {
                                         CardCategory.entries.forEach { cat ->
                                             DropdownMenuItem(
-                                                text = { Text(cat.title) },
+                                                text = {
+                                                    Text(
+                                                        text = cat.title,
+                                                        fontWeight = if (cat == selectedCategory) FontWeight.Bold else FontWeight.Medium,
+                                                        color = Color(0xFF111315)
+                                                    )
+                                                },
                                                 onClick = {
                                                     selectedCategory = cat
                                                     selectedCardFilterId = null
@@ -1651,14 +1667,14 @@ private fun FinletDemoGlassBanner(
 }
 
 /**
- * Sheet dengan sinkronisasi scroll (nestedScroll):
- * saat konten di-scroll ke bawah, sheet ikut membesar hingga layar penuh;
- * saat scroll kembali ke puncak atau ditarik ke bawah, sheet ikut mengecil secara mulus.
+ * Sheet dengan smooth dragging, spring physics, nested scrolling yang selaras,
+ * serta elastic overscroll tanpa konflik gesture.
  */
 @Composable
 private fun FinletLiquidBottomSheetContainer(
     initialFraction: Float = 0.72f,
     forceExpanded: Boolean = false,
+    isAtScrollTop: () -> Boolean = { true },
     onDismiss: () -> Unit,
     content: @Composable (
         isExpanded: Boolean,
@@ -1667,11 +1683,12 @@ private fun FinletLiquidBottomSheetContainer(
     ) -> Unit
 ) {
     var liveFraction by remember { mutableFloatStateOf(initialFraction) }
-    var shouldAnimateFraction by remember { mutableStateOf(true) }
+    var overscrollOffsetPx by remember { mutableFloatStateOf(0f) }
+    var isDraggingSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(forceExpanded) {
         if (forceExpanded) {
-            shouldAnimateFraction = true
+            isDraggingSheet = false
             liveFraction = 1f
         }
     }
@@ -1679,19 +1696,39 @@ private fun FinletLiquidBottomSheetContainer(
     val targetFraction = if (forceExpanded) 1f else liveFraction.coerceIn(initialFraction, 1f)
     val animatedFraction by animateFloatAsState(
         targetValue = targetFraction,
-        animationSpec = tween(durationMillis = if (shouldAnimateFraction) 180 else 32),
-        label = "sheetDynamicFraction"
+        animationSpec = if (isDraggingSheet) {
+            tween(durationMillis = 16)
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        },
+        label = "sheetSpringFraction"
+    )
+
+    val animatedOverscrollPx by animateFloatAsState(
+        targetValue = overscrollOffsetPx,
+        animationSpec = if (isDraggingSheet) {
+            tween(durationMillis = 16)
+        } else {
+            spring(
+                dampingRatio = 0.72f,
+                stiffness = Spring.StiffnessMedium
+            )
+        },
+        label = "sheetElasticOverscroll"
     )
 
     val scrollConnection = remember(initialFraction) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // Saat menggeser ke atas (available.y < 0) dan sheet belum penuh, perbesar sheet mengikuti scroll
                 if (available.y < 0f && liveFraction < 1f) {
-                    shouldAnimateFraction = false
-                    val deltaFraction = (-available.y) / 950f
+                    isDraggingSheet = true
+                    overscrollOffsetPx = 0f
+                    val deltaFraction = (-available.y) / 760f
                     liveFraction = (liveFraction + deltaFraction).coerceIn(initialFraction, 1f)
-                    return Offset(0f, available.y * 0.45f)
+                    return Offset(0f, available.y * 0.55f)
                 }
                 return Offset.Zero
             }
@@ -1701,21 +1738,28 @@ private fun FinletLiquidBottomSheetContainer(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                // Saat berada di puncak scroll dan menarik ke bawah (available.y > 0), kecilkan sheet kembali
-                if (available.y > 0f && liveFraction > initialFraction) {
-                    shouldAnimateFraction = false
-                    val deltaFraction = available.y / 950f
-                    liveFraction = (liveFraction - deltaFraction).coerceIn(initialFraction, 1f)
-                    return Offset(0f, available.y * 0.45f)
+                if (available.y > 0f) {
+                    if (liveFraction > initialFraction && isAtScrollTop()) {
+                        isDraggingSheet = true
+                        val deltaFraction = available.y / 760f
+                        liveFraction = (liveFraction - deltaFraction).coerceIn(initialFraction, 1f)
+                        return Offset(0f, available.y * 0.55f)
+                    } else if (isAtScrollTop()) {
+                        isDraggingSheet = true
+                        val damped = available.y * 0.28f
+                        overscrollOffsetPx = (overscrollOffsetPx + damped).coerceIn(0f, 110f)
+                        return Offset(0f, available.y * 0.35f)
+                    }
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                shouldAnimateFraction = true
-                if (available.y < -250f) {
+                isDraggingSheet = false
+                overscrollOffsetPx = 0f
+                if (available.y < -320f) {
                     liveFraction = 1f
-                } else if (available.y > 350f && liveFraction <= initialFraction + 0.08f) {
+                } else if (available.y > 420f && liveFraction <= initialFraction + 0.06f && isAtScrollTop()) {
                     liveFraction = initialFraction
                 }
                 return Velocity.Zero
@@ -1724,11 +1768,17 @@ private fun FinletLiquidBottomSheetContainer(
     }
 
     val isExpanded = animatedFraction >= 0.92f
+    val backdropAlpha by animateFloatAsState(
+        targetValue = 0.38f + ((animatedFraction - initialFraction) / (1f - initialFraction).coerceAtLeast(0.05f))
+            .coerceIn(0f, 1f) * 0.14f,
+        animationSpec = tween(durationMillis = 120),
+        label = "backdropAlpha"
+    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFD6D8DE).copy(alpha = 0.45f))
+            .background(Color(0xFFD6D8DE).copy(alpha = backdropAlpha))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -1746,11 +1796,16 @@ private fun FinletLiquidBottomSheetContainer(
             Surface(
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 color = Color(0xFFF6F7F9),
-                shadowElevation = 18.dp,
+                shadowElevation = 14.dp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(currentHeight)
+                    .graphicsLayer {
+                        translationY = animatedOverscrollPx
+                        val stretch = 1f + (abs(animatedOverscrollPx) / 2800f).coerceAtMost(0.025f)
+                        scaleY = stretch
+                    }
                     .nestedScroll(scrollConnection)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -1767,21 +1822,32 @@ private fun FinletLiquidBottomSheetContainer(
                                 detectVerticalDragGestures(
                                     onDragStart = {
                                         dragDelta = 0f
-                                        shouldAnimateFraction = false
+                                        isDraggingSheet = true
                                     },
                                     onVerticalDrag = { change, amount ->
                                         change.consume()
                                         dragDelta += amount
-                                        liveFraction = (liveFraction - amount / 900f)
-                                            .coerceIn(initialFraction, 1f)
+                                        if (amount < 0f || liveFraction > initialFraction) {
+                                            liveFraction = (liveFraction - amount / 720f)
+                                                .coerceIn(initialFraction, 1f)
+                                            overscrollOffsetPx = 0f
+                                        } else {
+                                            overscrollOffsetPx = (overscrollOffsetPx + amount * 0.30f)
+                                                .coerceIn(0f, 110f)
+                                        }
                                     },
                                     onDragEnd = {
-                                        shouldAnimateFraction = true
+                                        isDraggingSheet = false
+                                        overscrollOffsetPx = 0f
                                         when {
-                                            dragDelta < -30f -> liveFraction = 1f
-                                            dragDelta > 95f && liveFraction <= initialFraction + 0.04f -> onDismiss()
-                                            dragDelta > 45f -> liveFraction = initialFraction
+                                            dragDelta < -25f -> liveFraction = 1f
+                                            dragDelta > 110f && liveFraction <= initialFraction + 0.04f -> onDismiss()
+                                            dragDelta > 35f -> liveFraction = initialFraction
                                         }
+                                    },
+                                    onDragCancel = {
+                                        isDraggingSheet = false
+                                        overscrollOffsetPx = 0f
                                     }
                                 )
                             }
@@ -1798,7 +1864,7 @@ private fun FinletLiquidBottomSheetContainer(
                     }
 
                     content(isExpanded, {
-                        shouldAnimateFraction = true
+                        isDraggingSheet = false
                         liveFraction = 1f
                     }, scrollConnection)
                 }
@@ -2302,6 +2368,7 @@ private fun FinletAddCardLiquidSheet(
     FinletLiquidBottomSheetContainer(
         initialFraction = 0.72f,
         forceExpanded = isAnyFieldFocused || showDueDayPicker || showBillingDelayPicker,
+        isAtScrollTop = { scrollState.value == 0 },
         onDismiss = onDismiss
     ) { _, expandSheet, _ ->
         Column(
@@ -2472,7 +2539,10 @@ private fun FinletAddCardLiquidSheet(
                     DropdownMenu(
                         expanded = colorMenuExpanded,
                         onDismissRequest = { colorMenuExpanded = false },
-                        containerColor = Color.White.copy(alpha = 0.88f)
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = Color.White,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 6.dp
                     ) {
                         FinletCardSwatches.forEachIndexed { idx, swatch ->
                             DropdownMenuItem(
@@ -2487,7 +2557,7 @@ private fun FinletAddCardLiquidSheet(
                                                 .clip(CircleShape)
                                                 .background(swatch.dotColor)
                                         )
-                                        Text(swatch.label, fontSize = 13.sp)
+                                        Text(swatch.label, fontSize = 13.sp, color = Color(0xFF111315))
                                     }
                                 },
                                 onClick = {
@@ -3147,6 +3217,7 @@ private fun PilihTampilanKartuSheet(
     var searchQuery by remember { mutableStateOf("") }
     var filterKind by remember { mutableStateOf<FinletCardKindOption?>(null) }
     var filterMenuExpanded by remember { mutableStateOf(false) }
+    val galleryListState = rememberLazyListState()
 
     val filteredTemplates = remember(searchQuery, filterKind) {
         FinletCardTemplates.filter { tpl ->
@@ -3166,6 +3237,9 @@ private fun PilihTampilanKartuSheet(
     FinletLiquidBottomSheetContainer(
         initialFraction = 1f,
         forceExpanded = true,
+        isAtScrollTop = {
+            galleryListState.firstVisibleItemIndex == 0 && galleryListState.firstVisibleItemScrollOffset == 0
+        },
         onDismiss = onDismiss
     ) { _, _, _ ->
         Column(
@@ -3278,10 +3352,13 @@ private fun PilihTampilanKartuSheet(
                     DropdownMenu(
                         expanded = filterMenuExpanded,
                         onDismissRequest = { filterMenuExpanded = false },
-                        containerColor = Color.White.copy(alpha = 0.88f)
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = Color.White,
+                        tonalElevation = 0.dp,
+                        shadowElevation = 6.dp
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Semua") },
+                            text = { Text("Semua", color = Color(0xFF111315)) },
                             onClick = {
                                 filterKind = null
                                 filterMenuExpanded = false
@@ -3289,7 +3366,7 @@ private fun PilihTampilanKartuSheet(
                         )
                         FinletCardKindOption.entries.forEach { opt ->
                             DropdownMenuItem(
-                                text = { Text(opt.label) },
+                                text = { Text(opt.label, color = Color(0xFF111315)) },
                                 onClick = {
                                     filterKind = opt
                                     filterMenuExpanded = false
@@ -3361,6 +3438,7 @@ private fun PilihTampilanKartuSheet(
             }
 
             LazyColumn(
+                state = galleryListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -3613,6 +3691,7 @@ private fun FinletCardDetailLiquidSheet(
     var showEditLimitDialog by remember { mutableStateOf(false) }
     var limitInput by remember { mutableStateOf(card.creditLimit.toString()) }
     var showCardInfoDialog by remember { mutableStateOf(false) }
+    val detailScrollState = rememberScrollState()
 
     val totalLimit = card.creditLimit.coerceAtLeast(card.availableBalance)
     val remaining = card.availableBalance.coerceAtMost(totalLimit)
@@ -3689,6 +3768,7 @@ private fun FinletCardDetailLiquidSheet(
     FinletLiquidBottomSheetContainer(
         initialFraction = 0.74f,
         forceExpanded = isSearchActive,
+        isAtScrollTop = { detailScrollState.value == 0 },
         onDismiss = onDismiss
     ) { _, expandSheet, _ ->
         Box(modifier = Modifier.fillMaxSize()) {
@@ -3696,7 +3776,7 @@ private fun FinletCardDetailLiquidSheet(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(detailScrollState)
                     .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .padding(bottom = 84.dp),
@@ -3710,8 +3790,7 @@ private fun FinletCardDetailLiquidSheet(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
+                            color = Color.White,
                             modifier = Modifier.weight(1f)
                         ) {
                             Row(
@@ -3751,8 +3830,7 @@ private fun FinletCardDetailLiquidSheet(
 
                         Surface(
                             shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
+                            color = Color.White,
                             modifier = Modifier
                                 .size(44.dp)
                                 .clickable {
@@ -3782,8 +3860,7 @@ private fun FinletCardDetailLiquidSheet(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.84f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.92f)),
+                                color = Color.White,
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clickable(onClick = onDismiss)
@@ -3800,8 +3877,7 @@ private fun FinletCardDetailLiquidSheet(
 
                             Surface(
                                 shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.84f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.92f))
+                                color = Color.White
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
@@ -3851,8 +3927,7 @@ private fun FinletCardDetailLiquidSheet(
                         Box {
                             Surface(
                                 shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.84f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.92f))
+                                color = Color.White
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -3881,13 +3956,14 @@ private fun FinletCardDetailLiquidSheet(
                                 }
                             }
 
-                            // Menu Titik Tiga bergaya Liquid Glass iOS 26 transparan-kaca
+                            // Dropdown Menu putih polos dengan sudut membulat dan divider pemisah kelompok
                             DropdownMenu(
                                 expanded = moreMenuExpanded,
                                 onDismissRequest = { moreMenuExpanded = false },
-                                shape = RoundedCornerShape(22.dp),
-                                containerColor = Color.White.copy(alpha = 0.78f),
-                                shadowElevation = 10.dp
+                                shape = RoundedCornerShape(18.dp),
+                                containerColor = Color.White,
+                                tonalElevation = 0.dp,
+                                shadowElevation = 6.dp
                             ) {
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Default.CreditCard, contentDescription = null, tint = Color(0xFF111315)) },
@@ -3905,7 +3981,7 @@ private fun FinletCardDetailLiquidSheet(
                                             Text(
                                                 if (sortNewestFirst) "Tanggal · Terbaru dulu" else "Tanggal · Terlama dulu",
                                                 fontSize = 11.sp,
-                                                color = Color(0xFF4B5563)
+                                                color = Color(0xFF6B7280)
                                             )
                                         }
                                     },
@@ -3922,7 +3998,7 @@ private fun FinletCardDetailLiquidSheet(
                                         expandSheet()
                                     }
                                 )
-                                HorizontalDivider(color = Color.White.copy(alpha = 0.65f))
+                                HorizontalDivider(thickness = 1.dp, color = Color(0xFFECEEF2))
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Default.CurrencyExchange, contentDescription = null, tint = Color(0xFF111315)) },
                                     text = { Text("Convert Limit", fontWeight = FontWeight.Medium, color = Color(0xFF111315)) },
@@ -3947,6 +4023,7 @@ private fun FinletCardDetailLiquidSheet(
                                         showEditLimitDialog = true
                                     }
                                 )
+                                HorizontalDivider(thickness = 1.dp, color = Color(0xFFECEEF2))
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = Color(0xFFDC2626)) },
                                     text = { Text("Hapus Kartu", fontWeight = FontWeight.SemiBold, color = Color(0xFFDC2626)) },
