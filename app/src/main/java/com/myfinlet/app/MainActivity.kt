@@ -3,6 +3,8 @@ package com.myfinlet.app
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,11 +21,16 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
@@ -1295,43 +1302,9 @@ fun MyFinletApp() {
                         }
                     } else {
                         item {
-                            Card(
-                                shape = RoundedCornerShape(22.dp),
-                                colors = CardDefaults.cardColors(containerColor = Color.White),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(20.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text(
-                                        text = "Belum ada kartu tersimpan",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                        color = Color(0xFF111315)
-                                    )
-                                    Text(
-                                        text = "Tambah kartu baru lewat Card Studio atau aktifkan Akun Demo di Pengaturan untuk melihat contoh kartu.",
-                                        fontSize = 12.sp,
-                                        color = Color(0xFF6B7280)
-                                    )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(
-                                            onClick = { showCardStudio = true },
-                                            shape = CircleShape,
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF523CE8))
-                                        ) {
-                                            Text("Tambah Kartu", fontSize = 12.sp)
-                                        }
-                                        OutlinedButton(
-                                            onClick = { applyDemoAccount(true) },
-                                            shape = CircleShape
-                                        ) {
-                                            Text("Aktifkan Akun Demo", fontSize = 12.sp)
-                                        }
-                                    }
-                                }
-                            }
+                            DashedEmptyCardSlot(
+                                onClick = { showCardStudio = true }
+                            )
                         }
                     }
 
@@ -1517,6 +1490,71 @@ fun MyFinletApp() {
 }
 
 @Composable
+private fun DashedEmptyCardSlot(
+    onClick: () -> Unit
+) {
+    val shape = RoundedCornerShape(22.dp)
+    val dashStroke = Stroke(
+        width = 3.5f,
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f), 0f)
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(176.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.65f))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radiusPx = 22.dp.toPx()
+            drawRoundRect(
+                color = Color(0xFFD1D5DB),
+                style = dashStroke,
+                cornerRadius = CornerRadius(radiusPx, radiusPx)
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 24.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color.White,
+                border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Tambah Kartu",
+                        tint = Color(0xFF374151),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            Text(
+                text = "Mulai kartu pertamamu",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF111315),
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "Rekening bank, dompet digital, atau PayLater",
+                fontSize = 12.sp,
+                color = Color(0xFF6B7280),
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
 private fun SettingsSectionTitle(title: String) {
     Text(
         text = title,
@@ -1602,4 +1640,4 @@ private fun MetricRow(label: String, value: String) {
         Text(label, color = Color(0xFF6B7280), fontSize = 14.sp)
         Text(value, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     }
-} 
+}
