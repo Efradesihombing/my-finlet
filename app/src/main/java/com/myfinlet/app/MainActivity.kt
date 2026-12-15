@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -112,7 +115,7 @@ fun MyFinletApp() {
     var showLoginScreen by remember {
         mutableStateOf(!(savedSnapshot?.appLockEnabled ?: false) && !dismissedInitialLogin)
     }
-    var showCardStudio by remember { mutableStateOf(false) }
+    var showAddCardSheet by remember { mutableStateOf(false) }
     var showTransactionSheet by remember { mutableStateOf(false) }
     var showProfileScreen by remember { mutableStateOf(false) }
     var showNotificationsScreen by remember { mutableStateOf(false) }
@@ -535,9 +538,10 @@ fun MyFinletApp() {
         return
     }
 
-    if (showCardStudio) {
-        CardStudioScreen(
-            onDismiss = { showCardStudio = false },
+    if (showAddCardSheet) {
+        FinletAddCardSheetScreen(
+            initialCategory = if (selectedCategory == CardCategory.SEMUA) CardCategory.KREDIT else selectedCategory,
+            onDismiss = { showAddCardSheet = false },
             onCardCreated = { newCard ->
                 cardsState.add(0, newCard)
                 selectedCategory = newCard.category
@@ -549,7 +553,7 @@ fun MyFinletApp() {
                     CardCategory.SEMUA -> FinletBottomTab.HOME
                 }
                 persistNow()
-                showCardStudio = false
+                showAddCardSheet = false
                 pushNotification("Kartu Baru Ditambahkan", "${newCard.bankOrProvider} · ${newCard.cardName}")
                 infoMessage = "Kartu ${newCard.bankOrProvider} ditambahkan"
             }
@@ -638,7 +642,7 @@ fun MyFinletApp() {
                     cards = cardsState,
                     transactions = transactionsState,
                     hideBalance = hideBalance,
-                    onOpenCardStudio = { showCardStudio = true },
+                    onOpenCardStudio = { showAddCardSheet = true },
                     onOpenTransactionSheet = { showTransactionSheet = true }
                 )
             }
@@ -703,7 +707,7 @@ fun MyFinletApp() {
                                     title = "Ulangi Tur Aplikasi",
                                     trailingText = "Panduan",
                                     onClick = {
-                                        infoMessage = "Geser lensa bawah, tekan + untuk transaksi, atau buka Card Studio"
+                                        infoMessage = "Geser lensa bawah, tekan + untuk transaksi, atau buka tambah kartu"
                                     }
                                 )
                             }
@@ -935,9 +939,9 @@ fun MyFinletApp() {
                                 )
                                 HorizontalDivider(color = Color(0xFFF1F3F5))
                                 SettingsActionRow(
-                                    title = "Daftar Kartu & Card Studio",
+                                    title = "Daftar Kartu & Tambah Kartu",
                                     trailingText = "${cardsState.size} kartu",
-                                    onClick = { showCardStudio = true }
+                                    onClick = { showAddCardSheet = true }
                                 )
                                 HorizontalDivider(color = Color(0xFFF1F3F5))
                                 SettingsActionRow(
@@ -1303,7 +1307,7 @@ fun MyFinletApp() {
                     } else {
                         item {
                             DashedEmptyCardSlot(
-                                onClick = { showCardStudio = true }
+                                onClick = { showAddCardSheet = true }
                             )
                         }
                     }
@@ -1483,6 +1487,793 @@ fun MyFinletApp() {
                         fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
+                }
+            }
+        }
+    }
+}
+
+private data class FinletCardSwatch(
+    val label: String,
+    val dotColor: Color,
+    val startColor: Color,
+    val endColor: Color,
+    val defaultPresetBank: String,
+    val defaultPresetName: String
+)
+
+private val FinletCardSwatches = listOf(
+    FinletCardSwatch(
+        label = "Grafit",
+        dotColor = Color(0xFF2B2D33),
+        startColor = Color(0xFF34373E),
+        endColor = Color(0xFF1B1D22),
+        defaultPresetBank = "BCA",
+        defaultPresetName = "Kartu Harian"
+    ),
+    FinletCardSwatch(
+        label = "Finlet Ungu",
+        dotColor = Color(0xFF523CE8),
+        startColor = Color(0xFF6B56F6),
+        endColor = Color(0xFF3E28C8),
+        defaultPresetBank = "Mandiri",
+        defaultPresetName = "Tabungan Utama"
+    ),
+    FinletCardSwatch(
+        label = "Biru Laut",
+        dotColor = Color(0xFF2563EB),
+        startColor = Color(0xFF3B82F6),
+        endColor = Color(0xFF1D4ED8),
+        defaultPresetBank = "BRI",
+        defaultPresetName = "Kartu Belanja"
+    ),
+    FinletCardSwatch(
+        label = "Zamrud",
+        dotColor = Color(0xFF059669),
+        startColor = Color(0xFF10B981),
+        endColor = Color(0xFF047857),
+        defaultPresetBank = "GoPay",
+        defaultPresetName = "Dompet Digital"
+    ),
+    FinletCardSwatch(
+        label = "Senja",
+        dotColor = Color(0xFFEA580C),
+        startColor = Color(0xFFF97316),
+        endColor = Color(0xFFC2410C),
+        defaultPresetBank = "SeaBank",
+        defaultPresetName = "Tabungan Harian"
+    )
+)
+
+private enum class FinletCardKindOption(val label: String, val targetCategory: CardCategory) {
+    KREDIT("Kredit", CardCategory.KREDIT),
+    DEBIT("Debit", CardCategory.DEBIT),
+    PAYLATER("PayLater", CardCategory.LAINNYA),
+    PINJAMAN("Pinjaman", CardCategory.LAINNYA)
+}
+
+@Composable
+private fun FinletAddCardSheetScreen(
+    initialCategory: CardCategory,
+    onDismiss: () -> Unit,
+    onCardCreated: (FinletCard) -> Unit
+) {
+    var selectedSwatchIndex by remember { mutableIntStateOf(0) }
+    var bankInput by remember { mutableStateOf("BCA") }
+    var productNameInput by remember { mutableStateOf("Kartu Harian") }
+    var selectedKind by remember {
+        mutableStateOf(
+            when (initialCategory) {
+                CardCategory.DEBIT -> FinletCardKindOption.DEBIT
+                CardCategory.LAINNYA -> FinletCardKindOption.PAYLATER
+                else -> FinletCardKindOption.KREDIT
+            }
+        )
+    }
+    var selectedCurrency by remember { mutableStateOf(CurrencyCode.IDR) }
+    var balanceOrLimitInput by remember { mutableStateOf("") }
+    var dueDay by remember { mutableIntStateOf(1) }
+    var statementNote by remember { mutableStateOf("Belum diatur") }
+    var billingDelayDays by remember { mutableIntStateOf(3) }
+    var showSharedLimitField by remember { mutableStateOf(false) }
+    var sharedLimitInput by remember { mutableStateOf("") }
+    var showExtraNoteField by remember { mutableStateOf(false) }
+    var extraNoteInput by remember { mutableStateOf("") }
+    var colorMenuExpanded by remember { mutableStateOf(false) }
+    var presetIndex by remember { mutableIntStateOf(0) }
+
+    val activeSwatch = FinletCardSwatches[selectedSwatchIndex]
+    val canSave = bankInput.isNotBlank() || productNameInput.isNotBlank()
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF7B7D82))
+            .statusBarsPadding()
+    ) {
+        Surface(
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = Color(0xFFF6F7F9),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = 18.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Drag handle di bagian atas sheet
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(38.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFD1D5DB))
+                    )
+                }
+
+                // Baris atas: X | Tambah Kartu | ✓
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clickable(onClick = onDismiss)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Tutup",
+                                tint = Color(0xFF111315),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Tambah Kartu",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF111315)
+                    )
+
+                    Surface(
+                        shape = CircleShape,
+                        color = if (canSave) Color(0xFF523CE8) else Color(0xFFE2E4E9),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clickable {
+                                val parsedAmount = balanceOrLimitInput
+                                    .filter { it.isDigit() }
+                                    .toLongOrNull() ?: 0L
+                                val cleanBank = bankInput.trim().ifEmpty { "Kartu Finlet" }
+                                val cleanName = productNameInput.trim().ifEmpty { selectedKind.label }
+                                val resolvedCategory = selectedKind.targetCategory
+
+                                onCardCreated(
+                                    FinletCard(
+                                        id = "card_${System.currentTimeMillis()}",
+                                        bankOrProvider = cleanBank,
+                                        cardName = cleanName,
+                                        last4Digits = "8840",
+                                        category = resolvedCategory,
+                                        currency = selectedCurrency,
+                                        availableBalance = parsedAmount,
+                                        creditLimit = if (resolvedCategory == CardCategory.KREDIT) {
+                                            parsedAmount.coerceAtLeast(1_000_000L)
+                                        } else {
+                                            parsedAmount
+                                        },
+                                        gradientStartHex = activeSwatch.startColor.value,
+                                        gradientEndHex = activeSwatch.endColor.value,
+                                        isLocked = false
+                                    )
+                                )
+                            }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Simpan Kartu",
+                                tint = if (canSave) Color.White else Color(0xFF9CA3AF),
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Pratinjau kartu interaktif
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(186.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(activeSwatch.startColor, activeSwatch.endColor)
+                            )
+                        )
+                        .padding(20.dp)
+                ) {
+                    // Chip emas di kiri atas
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(top = 18.dp)
+                            .size(width = 42.dp, height = 30.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFFE7C778))
+                    )
+
+                    // Identitas my finlet di kanan atas
+                    Text(
+                        text = "my finlet",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    )
+
+                    // Jenis kartu di kanan bawah
+                    Text(
+                        text = selectedKind.label.uppercase(Locale.ROOT),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.2.sp,
+                        color = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                    )
+
+                    // Nama bank & produk di kiri bawah
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomStart),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = bankInput.ifBlank { "Lembaga" },
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = productNameInput.ifBlank { selectedKind.label },
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+
+                // Baris pemilih warna & aksi cepat
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White,
+                            border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                            modifier = Modifier.clickable { colorMenuExpanded = true }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(activeSwatch.dotColor)
+                                )
+                                Text(
+                                    text = activeSwatch.label,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF111315)
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Pilih Warna",
+                                    tint = Color(0xFF4B5563),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = colorMenuExpanded,
+                            onDismissRequest = { colorMenuExpanded = false }
+                        ) {
+                            FinletCardSwatches.forEachIndexed { idx, swatch ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .clip(CircleShape)
+                                                    .background(swatch.dotColor)
+                                            )
+                                            Text(swatch.label, fontSize = 13.sp)
+                                        }
+                                    },
+                                    onClick = {
+                                        selectedSwatchIndex = idx
+                                        colorMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                        modifier = Modifier.clickable {
+                            val nextIdx = (presetIndex + 1) % FinletCardSwatches.size
+                            presetIndex = nextIdx
+                            selectedSwatchIndex = nextIdx
+                            bankInput = FinletCardSwatches[nextIdx].defaultPresetBank
+                            productNameInput = FinletCardSwatches[nextIdx].defaultPresetName
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CreditCard,
+                                contentDescription = null,
+                                tint = Color(0xFF523CE8),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Gaya",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF111315)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                        modifier = Modifier.clickable {
+                            showExtraNoteField = !showExtraNoteField
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.EditNote,
+                                contentDescription = null,
+                                tint = Color(0xFF374151),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Memo",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF111315)
+                            )
+                        }
+                    }
+                }
+
+                // Kartu input Bank & Nama Produk
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Bank",
+                                fontSize = 14.sp,
+                                color = Color(0xFF374151),
+                                modifier = Modifier.width(110.dp)
+                            )
+                            OutlinedTextField(
+                                value = bankInput,
+                                onValueChange = { bankInput = it },
+                                singleLine = true,
+                                placeholder = { Text("BCA", fontSize = 14.sp) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Nama produk",
+                                fontSize = 14.sp,
+                                color = Color(0xFF374151),
+                                modifier = Modifier.width(110.dp)
+                            )
+                            OutlinedTextField(
+                                value = productNameInput,
+                                onValueChange = { productNameInput = it },
+                                singleLine = true,
+                                placeholder = { Text("Kartu Harian", fontSize = 14.sp) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        if (showExtraNoteField) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Catatan",
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF374151),
+                                    modifier = Modifier.width(110.dp)
+                                )
+                                OutlinedTextField(
+                                    value = extraNoteInput,
+                                    onValueChange = { extraNoteInput = it },
+                                    singleLine = true,
+                                    placeholder = { Text("Opsional", fontSize = 14.sp) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Pemilih jenis kartu
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFECEEF2)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FinletCardKindOption.entries.forEach { kind ->
+                            val isSelected = selectedKind == kind
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) Color(0xFF18191C) else Color.Transparent)
+                                    .clickable { selectedKind = kind }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = kind.label,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) Color.White else Color(0xFF374151)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Mata uang & saldo/limit
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedCurrency = if (selectedCurrency == CurrencyCode.IDR) {
+                                        CurrencyCode.JPY
+                                    } else {
+                                        CurrencyCode.IDR
+                                    }
+                                },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Mata uang",
+                                fontSize = 14.sp,
+                                color = Color(0xFF374151)
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0xFFF3F4F6)
+                                ) {
+                                    Text(
+                                        text = if (selectedCurrency == CurrencyCode.IDR) "Rp" else "¥",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF374151),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = if (selectedCurrency == CurrencyCode.IDR) {
+                                        "Rupiah Indonesia IDR"
+                                    } else {
+                                        "Yen Jepang JPY"
+                                    },
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF111315)
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.UnfoldMore,
+                                    contentDescription = "Ganti Mata Uang",
+                                    tint = Color(0xFF6B7280),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = Color(0xFFF1F3F5))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (selectedKind == FinletCardKindOption.KREDIT) "Limit kredit" else "Saldo awal",
+                                fontSize = 14.sp,
+                                color = Color(0xFF374151)
+                            )
+                            OutlinedTextField(
+                                value = balanceOrLimitInput,
+                                onValueChange = { balanceOrLimitInput = it.filter { ch -> ch.isDigit() } },
+                                singleLine = true,
+                                placeholder = { Text("0", fontSize = 14.sp, textAlign = TextAlign.End) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier.width(150.dp)
+                            )
+                        }
+
+                        if (showSharedLimitField) {
+                            HorizontalDivider(color = Color(0xFFF1F3F5))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Limit bersama",
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF374151)
+                                )
+                                OutlinedTextField(
+                                    value = sharedLimitInput,
+                                    onValueChange = { sharedLimitInput = it.filter { ch -> ch.isDigit() } },
+                                    singleLine = true,
+                                    placeholder = { Text("0", fontSize = 14.sp) },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    modifier = Modifier.width(150.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Chip jadwal & opsi tambahan
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                        modifier = Modifier.clickable {
+                            dueDay = if (dueDay >= 28) 1 else dueDay + 4
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarToday,
+                                contentDescription = null,
+                                tint = Color(0xFF374151),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Jatuh tempo · $dueDay",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF111315)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = Color(0xFF6B7280),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                        modifier = Modifier.clickable {
+                            statementNote = if (statementNote == "Belum diatur") "Setiap awal bulan" else "Belum diatur"
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ReceiptLong,
+                                contentDescription = null,
+                                tint = Color(0xFF374151),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Tanggal cetak tagihan · $statementNote",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF111315)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = Color(0xFF6B7280),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White,
+                        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+                        modifier = Modifier.clickable {
+                            billingDelayDays = when (billingDelayDays) {
+                                3 -> 5
+                                5 -> 7
+                                else -> 3
+                            }
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Schedule,
+                                contentDescription = null,
+                                tint = Color(0xFF374151),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Ditagih setelah · $billingDelayDays hari",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF111315)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = Color(0xFF6B7280),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(CircleShape)
+                                .clickable { showSharedLimitField = !showSharedLimitField },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                drawRoundRect(
+                                    color = Color(0xFFD1D5DB),
+                                    style = Stroke(
+                                        width = 2.5f,
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                                    ),
+                                    cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
+                                )
+                            }
+                            Text(
+                                text = "+ Limit bersama",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF374151)
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(CircleShape)
+                                .clickable { showExtraNoteField = !showExtraNoteField },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                drawRoundRect(
+                                    color = Color(0xFFD1D5DB),
+                                    style = Stroke(
+                                        width = 2.5f,
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                                    ),
+                                    cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
+                                )
+                            }
+                            Text(
+                                text = "+ Detail kartu",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF374151)
+                            )
+                        }
+                    }
                 }
             }
         }
