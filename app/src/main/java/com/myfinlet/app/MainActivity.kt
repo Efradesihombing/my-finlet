@@ -26,7 +26,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
@@ -47,6 +46,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
@@ -70,6 +73,9 @@ import com.myfinlet.app.ui.components.*
 import com.myfinlet.app.ui.screens.*
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.TextStyle as JavaTextStyle
 import java.util.Locale
 
 class MainActivity : FragmentActivity() {
@@ -632,7 +638,6 @@ fun MyFinletApp() {
             .fillMaxSize()
             .background(Color(0xFFF5F6F8))
     ) {
-        // Lapisan utama aplikasi yang memburam ala Liquid Glass 26 saat sheet terbuka
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1126,7 +1131,8 @@ fun MyFinletApp() {
                                     }
                                     DropdownMenu(
                                         expanded = categoryMenuExpanded,
-                                        onDismissRequest = { categoryMenuExpanded = false }
+                                        onDismissRequest = { categoryMenuExpanded = false },
+                                        containerColor = Color.White.copy(alpha = 0.88f)
                                     ) {
                                         CardCategory.entries.forEach { cat ->
                                             DropdownMenuItem(
@@ -1467,7 +1473,7 @@ fun MyFinletApp() {
                     .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                DemoModeLiquidBanner(
+                FinletDemoGlassBanner(
                     visible = showDemoBanner,
                     onTurnOff = { applyDemoAccount(false) },
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
@@ -1490,7 +1496,6 @@ fun MyFinletApp() {
             }
         }
 
-        // Sheet Tambah Kartu (mengambang di atas latar buram, menutup tepat di atas tulisan Kredit, dan membuka penuh saat digeser)
         if (showAddCardSheet) {
             FinletAddCardLiquidSheet(
                 initialCategory = if (selectedCategory == CardCategory.SEMUA) CardCategory.KREDIT else selectedCategory,
@@ -1513,7 +1518,6 @@ fun MyFinletApp() {
             )
         }
 
-        // Sheet Detail Kartu saat kartu di Home diketuk
         if (inspectedCardObj != null) {
             val cardTxs = transactionsState.filter {
                 it.sourceCardId == inspectedCardObj.id || it.targetCardId == inspectedCardObj.id
@@ -1583,31 +1587,142 @@ fun MyFinletApp() {
     }
 }
 
+@Composable
+private fun FinletDemoGlassBanner(
+    visible: Boolean,
+    onTurnOff: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (!visible) return
+
+    Surface(
+        shape = CircleShape,
+        color = Color.White.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.90f)),
+        shadowElevation = 0.dp,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = null,
+                    tint = Color(0xFF523CE8),
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Mode Contoh myfinlet · Jelajahi alur kartu & saldo",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF1F2937),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Surface(
+                shape = CircleShape,
+                color = Color(0xFF18191C),
+                shadowElevation = 0.dp,
+                modifier = Modifier.clickable(onClick = onTurnOff)
+            ) {
+                Text(
+                    text = "Matikan",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
 /**
- * Sheet kustom dengan tinggi awal 0.72f (pas menutupi tulisan Kredit seperti foto 2),
- * latar atas redup buram ala Liquid Glass 26, aman dari notch/kamera depan,
- * dan otomatis memanjang penuh saat digeser ke atas atau saat mengetik.
+ * Sheet dengan sinkronisasi scroll (nestedScroll):
+ * saat konten di-scroll ke bawah, sheet ikut membesar hingga layar penuh;
+ * saat scroll kembali ke puncak atau ditarik ke bawah, sheet ikut mengecil secara mulus.
  */
 @Composable
 private fun FinletLiquidBottomSheetContainer(
     initialFraction: Float = 0.72f,
     forceExpanded: Boolean = false,
     onDismiss: () -> Unit,
-    content: @Composable (isExpanded: Boolean, expandSheet: () -> Unit) -> Unit
+    content: @Composable (
+        isExpanded: Boolean,
+        expandSheet: () -> Unit,
+        scrollConnection: NestedScrollConnection
+    ) -> Unit
 ) {
-    var targetFraction by remember { mutableFloatStateOf(initialFraction) }
+    var liveFraction by remember { mutableFloatStateOf(initialFraction) }
+    var shouldAnimateFraction by remember { mutableStateOf(true) }
 
     LaunchedEffect(forceExpanded) {
         if (forceExpanded) {
-            targetFraction = 1f
+            shouldAnimateFraction = true
+            liveFraction = 1f
         }
     }
 
+    val targetFraction = if (forceExpanded) 1f else liveFraction.coerceIn(initialFraction, 1f)
     val animatedFraction by animateFloatAsState(
-        targetValue = if (forceExpanded) 1f else targetFraction,
-        animationSpec = tween(durationMillis = 230),
-        label = "sheetHeightFraction"
+        targetValue = targetFraction,
+        animationSpec = tween(durationMillis = if (shouldAnimateFraction) 180 else 32),
+        label = "sheetDynamicFraction"
     )
+
+    val scrollConnection = remember(initialFraction) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // Saat menggeser ke atas (available.y < 0) dan sheet belum penuh, perbesar sheet mengikuti scroll
+                if (available.y < 0f && liveFraction < 1f) {
+                    shouldAnimateFraction = false
+                    val deltaFraction = (-available.y) / 950f
+                    liveFraction = (liveFraction + deltaFraction).coerceIn(initialFraction, 1f)
+                    return Offset(0f, available.y * 0.45f)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                // Saat berada di puncak scroll dan menarik ke bawah (available.y > 0), kecilkan sheet kembali
+                if (available.y > 0f && liveFraction > initialFraction) {
+                    shouldAnimateFraction = false
+                    val deltaFraction = available.y / 950f
+                    liveFraction = (liveFraction - deltaFraction).coerceIn(initialFraction, 1f)
+                    return Offset(0f, available.y * 0.45f)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                shouldAnimateFraction = true
+                if (available.y < -250f) {
+                    liveFraction = 1f
+                } else if (available.y > 350f && liveFraction <= initialFraction + 0.08f) {
+                    liveFraction = initialFraction
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
     val isExpanded = animatedFraction >= 0.92f
 
     Box(
@@ -1626,8 +1741,7 @@ private fun FinletLiquidBottomSheetContainer(
                 .statusBarsPadding()
                 .padding(top = 12.dp)
         ) {
-            val safeMaxHeight = maxHeight
-            val currentHeight = safeMaxHeight * animatedFraction.coerceIn(0.55f, 1f)
+            val currentHeight = maxHeight * animatedFraction.coerceIn(0.55f, 1f)
 
             Surface(
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -1637,6 +1751,7 @@ private fun FinletLiquidBottomSheetContainer(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(currentHeight)
+                    .nestedScroll(scrollConnection)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -1644,23 +1759,28 @@ private fun FinletLiquidBottomSheetContainer(
                     )
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Drag handle di bagian atas yang responsif terhadap geseran vertikal
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .pointerInput(Unit) {
+                            .pointerInput(initialFraction) {
                                 var dragDelta = 0f
                                 detectVerticalDragGestures(
-                                    onDragStart = { dragDelta = 0f },
+                                    onDragStart = {
+                                        dragDelta = 0f
+                                        shouldAnimateFraction = false
+                                    },
                                     onVerticalDrag = { change, amount ->
                                         change.consume()
                                         dragDelta += amount
+                                        liveFraction = (liveFraction - amount / 900f)
+                                            .coerceIn(initialFraction, 1f)
                                     },
                                     onDragEnd = {
+                                        shouldAnimateFraction = true
                                         when {
-                                            dragDelta < -35f -> targetFraction = 1f
-                                            dragDelta > 65f && targetFraction >= 0.95f -> targetFraction = initialFraction
-                                            dragDelta > 90f -> onDismiss()
+                                            dragDelta < -30f -> liveFraction = 1f
+                                            dragDelta > 95f && liveFraction <= initialFraction + 0.04f -> onDismiss()
+                                            dragDelta > 45f -> liveFraction = initialFraction
                                         }
                                     }
                                 )
@@ -1677,9 +1797,10 @@ private fun FinletLiquidBottomSheetContainer(
                         )
                     }
 
-                    content(isExpanded) {
-                        targetFraction = 1f
-                    }
+                    content(isExpanded, {
+                        shouldAnimateFraction = true
+                        liveFraction = 1f
+                    }, scrollConnection)
                 }
             }
         }
@@ -2131,7 +2252,6 @@ private fun FinletAddCardLiquidSheet(
     var selectedTemplate by remember { mutableStateOf<CardDesignTemplate?>(null) }
     var showDesignGallerySheet by remember { mutableStateOf(false) }
 
-    // Input polos diawali kosong agar wajib dilengkapi pengguna
     var bankInput by remember { mutableStateOf("") }
     var productNameInput by remember { mutableStateOf("") }
     var selectedKind by remember {
@@ -2146,7 +2266,6 @@ private fun FinletAddCardLiquidSheet(
     var selectedCurrency by remember { mutableStateOf(CurrencyCode.IDR) }
     var balanceOrLimitInput by remember { mutableStateOf("") }
 
-    // State pemilih Jatuh Tempo (1-31) dan Ditagih Setelah (1-7)
     var dueDay by remember { mutableIntStateOf(1) }
     var showDueDayPicker by remember { mutableStateOf(false) }
 
@@ -2184,7 +2303,7 @@ private fun FinletAddCardLiquidSheet(
         initialFraction = 0.72f,
         forceExpanded = isAnyFieldFocused || showDueDayPicker || showBillingDelayPicker,
         onDismiss = onDismiss
-    ) { _, expandSheet ->
+    ) { _, expandSheet, _ ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -2194,7 +2313,6 @@ private fun FinletAddCardLiquidSheet(
                 .padding(horizontal = 18.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header: X | Tambah Kartu | ✓
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2244,11 +2362,7 @@ private fun FinletAddCardLiquidSheet(
                                     category = resolvedCategory,
                                     currency = selectedCurrency,
                                     availableBalance = parsedAmount,
-                                    creditLimit = if (resolvedCategory == CardCategory.KREDIT) {
-                                        parsedAmount
-                                    } else {
-                                        parsedAmount
-                                    },
+                                    creditLimit = parsedAmount,
                                     primaryColor = previewStartColor,
                                     secondaryColor = previewEndColor
                                 )
@@ -2266,7 +2380,6 @@ private fun FinletAddCardLiquidSheet(
                 }
             }
 
-            // Notifikasi peringatan merah tepat di bawah judul Tambah Kartu jika data belum lengkap
             if (validationWarning != null) {
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -2306,7 +2419,6 @@ private fun FinletAddCardLiquidSheet(
                 }
             }
 
-            // Pratinjau kartu dengan chip SIM
             CardGraphicArtwork(
                 template = selectedTemplate,
                 startColor = previewStartColor,
@@ -2319,7 +2431,6 @@ private fun FinletAddCardLiquidSheet(
                     .height(184.dp)
             )
 
-            // Baris tombol: Warna | Desain | Memo
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2360,7 +2471,8 @@ private fun FinletAddCardLiquidSheet(
 
                     DropdownMenu(
                         expanded = colorMenuExpanded,
-                        onDismissRequest = { colorMenuExpanded = false }
+                        onDismissRequest = { colorMenuExpanded = false },
+                        containerColor = Color.White.copy(alpha = 0.88f)
                     ) {
                         FinletCardSwatches.forEachIndexed { idx, swatch ->
                             DropdownMenuItem(
@@ -2448,7 +2560,6 @@ private fun FinletAddCardLiquidSheet(
                 }
             }
 
-            // Input polos (tanpa kotak) untuk Bank, Nama produk, dan Catatan
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -2537,7 +2648,6 @@ private fun FinletAddCardLiquidSheet(
                 }
             }
 
-            // Pemilih jenis kartu
             Surface(
                 shape = CircleShape,
                 color = Color.White,
@@ -2572,7 +2682,6 @@ private fun FinletAddCardLiquidSheet(
                 }
             }
 
-            // Mata uang & Limit kredit / Saldo awal polos tanpa kotak
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -2691,7 +2800,6 @@ private fun FinletAddCardLiquidSheet(
                 }
             }
 
-            // Chip Jatuh Tempo + Grid Angka 1–31 (foto 3)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2783,7 +2891,6 @@ private fun FinletAddCardLiquidSheet(
                     }
                 }
 
-                // Tanggal cetak tagihan
                 Surface(
                     shape = CircleShape,
                     color = Color.White,
@@ -2818,7 +2925,6 @@ private fun FinletAddCardLiquidSheet(
                     }
                 }
 
-                // Ditagih setelah + Panel Mati & 1..7 hari lengkap (foto 4)
                 Surface(
                     shape = CircleShape,
                     color = Color.White,
@@ -2872,7 +2978,6 @@ private fun FinletAddCardLiquidSheet(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            // Pil "Mati" di tengah atas
                             Surface(
                                 shape = CircleShape,
                                 color = if (billingDelayDays == 0) Color(0xFF18191C) else Color(0xFFF3F4F6),
@@ -2901,7 +3006,6 @@ private fun FinletAddCardLiquidSheet(
                                 }
                             }
 
-                            // Pilihan lengkap 1 hari sampai 7 hari
                             val dayRows = listOf(listOf(1, 2, 3), listOf(4, 5, 6), listOf(7))
                             dayRows.forEach { rowItems ->
                                 Row(
@@ -2948,7 +3052,6 @@ private fun FinletAddCardLiquidSheet(
                     }
                 }
 
-                // Tombol putus-putus bawah: + Limit bersama | + Detail kartu
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -3064,7 +3167,7 @@ private fun PilihTampilanKartuSheet(
         initialFraction = 1f,
         forceExpanded = true,
         onDismiss = onDismiss
-    ) { _, _ ->
+    ) { _, _, _ ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -3174,7 +3277,8 @@ private fun PilihTampilanKartuSheet(
 
                     DropdownMenu(
                         expanded = filterMenuExpanded,
-                        onDismissRequest = { filterMenuExpanded = false }
+                        onDismissRequest = { filterMenuExpanded = false },
+                        containerColor = Color.White.copy(alpha = 0.88f)
                     ) {
                         DropdownMenuItem(
                             text = { Text("Semua") },
@@ -3480,9 +3584,13 @@ private fun CardGalleryTileArtwork(template: CardDesignTemplate) {
     }
 }
 
-/**
- * Sheet Detail Kartu lengkap saat kartu di Home diketuk (Foto 6, 7, 9, 10)
- */
+private fun formatYearMonthLabel(yearMonth: YearMonth): String {
+    val localeId = Locale("id", "ID")
+    val monthShort = yearMonth.month.getDisplayName(JavaTextStyle.SHORT, localeId)
+        .replaceFirstChar { it.uppercase(localeId) }
+    return "$monthShort ${yearMonth.year}"
+}
+
 @Composable
 private fun FinletCardDetailLiquidSheet(
     card: FinletCard,
@@ -3496,8 +3604,8 @@ private fun FinletCardDetailLiquidSheet(
     onDeleteCard: () -> Unit
 ) {
     val formatter = remember { NumberFormat.getNumberInstance(Locale.US) }
-    val monthOptions = remember { listOf("Okt 2026", "Nov 2026", "Des 2026", "Jan 2027") }
-    var monthIndex by remember { mutableIntStateOf(2) }
+    val currentYearMonth = remember { YearMonth.from(LocalDate.now()) }
+    var activeYearMonth by remember { mutableStateOf(currentYearMonth) }
     var isSearchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var moreMenuExpanded by remember { mutableStateOf(false) }
@@ -3582,7 +3690,7 @@ private fun FinletCardDetailLiquidSheet(
         initialFraction = 0.74f,
         forceExpanded = isSearchActive,
         onDismiss = onDismiss
-    ) { _, expandSheet ->
+    ) { _, expandSheet, _ ->
         Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
@@ -3594,7 +3702,6 @@ private fun FinletCardDetailLiquidSheet(
                     .padding(bottom = 84.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Header atas: mode Search (Foto 9) vs mode Normal (Foto 6 & 10)
                 if (isSearchActive) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -3603,7 +3710,8 @@ private fun FinletCardDetailLiquidSheet(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = Color.White,
+                            color = Color.White.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
                             modifier = Modifier.weight(1f)
                         ) {
                             Row(
@@ -3643,7 +3751,8 @@ private fun FinletCardDetailLiquidSheet(
 
                         Surface(
                             shape = CircleShape,
-                            color = Color.White,
+                            color = Color.White.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
                             modifier = Modifier
                                 .size(44.dp)
                                 .clickable {
@@ -3673,7 +3782,8 @@ private fun FinletCardDetailLiquidSheet(
                         ) {
                             Surface(
                                 shape = CircleShape,
-                                color = Color.White,
+                                color = Color.White.copy(alpha = 0.84f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.92f)),
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clickable(onClick = onDismiss)
@@ -3690,7 +3800,8 @@ private fun FinletCardDetailLiquidSheet(
 
                             Surface(
                                 shape = CircleShape,
-                                color = Color.White
+                                color = Color.White.copy(alpha = 0.84f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.92f))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
@@ -3704,11 +3815,11 @@ private fun FinletCardDetailLiquidSheet(
                                         modifier = Modifier
                                             .size(18.dp)
                                             .clickable {
-                                                monthIndex = (monthIndex - 1 + monthOptions.size) % monthOptions.size
+                                                activeYearMonth = activeYearMonth.minusMonths(1)
                                             }
                                     )
                                     Text(
-                                        text = monthOptions[monthIndex],
+                                        text = formatYearMonthLabel(activeYearMonth),
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFF111315)
@@ -3717,7 +3828,11 @@ private fun FinletCardDetailLiquidSheet(
                                         imageVector = Icons.Default.KeyboardArrowDown,
                                         contentDescription = null,
                                         tint = Color(0xFF6B7280),
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier
+                                            .size(15.dp)
+                                            .clickable {
+                                                activeYearMonth = YearMonth.from(LocalDate.now())
+                                            }
                                     )
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
@@ -3726,18 +3841,18 @@ private fun FinletCardDetailLiquidSheet(
                                         modifier = Modifier
                                             .size(18.dp)
                                             .clickable {
-                                                monthIndex = (monthIndex + 1) % monthOptions.size
+                                                activeYearMonth = activeYearMonth.plusMonths(1)
                                             }
                                     )
                                 }
                             }
                         }
 
-                        // Pil Search & Titik Tiga (Foto 6 & Foto 10)
                         Box {
                             Surface(
                                 shape = CircleShape,
-                                color = Color.White
+                                color = Color.White.copy(alpha = 0.84f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.92f))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -3766,27 +3881,31 @@ private fun FinletCardDetailLiquidSheet(
                                 }
                             }
 
+                            // Menu Titik Tiga bergaya Liquid Glass iOS 26 transparan-kaca
                             DropdownMenu(
                                 expanded = moreMenuExpanded,
-                                onDismissRequest = { moreMenuExpanded = false }
+                                onDismissRequest = { moreMenuExpanded = false },
+                                shape = RoundedCornerShape(22.dp),
+                                containerColor = Color.White.copy(alpha = 0.78f),
+                                shadowElevation = 10.dp
                             ) {
                                 DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Default.CreditCard, contentDescription = null) },
-                                    text = { Text("Detail Kartu") },
+                                    leadingIcon = { Icon(Icons.Default.CreditCard, contentDescription = null, tint = Color(0xFF111315)) },
+                                    text = { Text("Detail Kartu", fontWeight = FontWeight.Medium, color = Color(0xFF111315)) },
                                     onClick = {
                                         moreMenuExpanded = false
                                         showCardInfoDialog = true
                                     }
                                 )
                                 DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Default.Sort, contentDescription = null) },
+                                    leadingIcon = { Icon(Icons.Default.Sort, contentDescription = null, tint = Color(0xFF111315)) },
                                     text = {
                                         Column {
-                                            Text("Opsi tampilan")
+                                            Text("Opsi tampilan", fontWeight = FontWeight.Medium, color = Color(0xFF111315))
                                             Text(
                                                 if (sortNewestFirst) "Tanggal · Terbaru dulu" else "Tanggal · Terlama dulu",
                                                 fontSize = 11.sp,
-                                                color = Color(0xFF6B7280)
+                                                color = Color(0xFF4B5563)
                                             )
                                         }
                                     },
@@ -3796,33 +3915,33 @@ private fun FinletCardDetailLiquidSheet(
                                     }
                                 )
                                 DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Default.CheckCircleOutline, contentDescription = null) },
-                                    text = { Text("Pilih") },
+                                    leadingIcon = { Icon(Icons.Default.CheckCircleOutline, contentDescription = null, tint = Color(0xFF111315)) },
+                                    text = { Text("Pilih", fontWeight = FontWeight.Medium, color = Color(0xFF111315)) },
                                     onClick = {
                                         moreMenuExpanded = false
                                         expandSheet()
                                     }
                                 )
-                                HorizontalDivider()
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.65f))
                                 DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Default.CurrencyExchange, contentDescription = null) },
-                                    text = { Text("Convert Limit") },
+                                    leadingIcon = { Icon(Icons.Default.CurrencyExchange, contentDescription = null, tint = Color(0xFF111315)) },
+                                    text = { Text("Convert Limit", fontWeight = FontWeight.Medium, color = Color(0xFF111315)) },
                                     onClick = {
                                         moreMenuExpanded = false
                                         showEditLimitDialog = true
                                     }
                                 )
                                 DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Default.UploadFile, contentDescription = null) },
-                                    text = { Text("Impor Rekening Koran") },
+                                    leadingIcon = { Icon(Icons.Default.UploadFile, contentDescription = null, tint = Color(0xFF111315)) },
+                                    text = { Text("Impor Rekening Koran", fontWeight = FontWeight.Medium, color = Color(0xFF111315)) },
                                     onClick = {
                                         moreMenuExpanded = false
                                         onOpenAddTransaction()
                                     }
                                 )
                                 DropdownMenuItem(
-                                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                                    text = { Text("Ubah Kartu") },
+                                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = Color(0xFF111315)) },
+                                    text = { Text("Ubah Kartu", fontWeight = FontWeight.Medium, color = Color(0xFF111315)) },
                                     onClick = {
                                         moreMenuExpanded = false
                                         showEditLimitDialog = true
@@ -3830,7 +3949,7 @@ private fun FinletCardDetailLiquidSheet(
                                 )
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = Color(0xFFDC2626)) },
-                                    text = { Text("Hapus Kartu", color = Color(0xFFDC2626)) },
+                                    text = { Text("Hapus Kartu", fontWeight = FontWeight.SemiBold, color = Color(0xFFDC2626)) },
                                     onClick = {
                                         moreMenuExpanded = false
                                         onDeleteCard()
@@ -3841,7 +3960,6 @@ private fun FinletCardDetailLiquidSheet(
                     }
                 }
 
-                // Visual kartu lengkap dengan chip SIM
                 CardGraphicArtwork(
                     template = null,
                     startColor = card.primaryColor,
@@ -3854,7 +3972,6 @@ private fun FinletCardDetailLiquidSheet(
                         .height(188.dp)
                 )
 
-                // Kartu Ringkasan Sisa Limit & Tagihan (Foto 6 & Foto 7)
                 Card(
                     shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -3893,7 +4010,6 @@ private fun FinletCardDetailLiquidSheet(
                             }
                         }
 
-                        // Bilah progres
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -3926,7 +4042,6 @@ private fun FinletCardDetailLiquidSheet(
                             )
                         }
 
-                        // Kotak Tagihan & Jatuh tempo
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = Color(0xFFF5F6F8),
@@ -3953,7 +4068,7 @@ private fun FinletCardDetailLiquidSheet(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "Jatuh tempo 18 Des",
+                                        text = "Jatuh tempo 18 ${formatYearMonthLabel(activeYearMonth).substringBefore(" ")}",
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFF111315)
@@ -3976,7 +4091,6 @@ private fun FinletCardDetailLiquidSheet(
                     }
                 }
 
-                // Baris Convert Limit
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -4016,7 +4130,6 @@ private fun FinletCardDetailLiquidSheet(
                     }
                 }
 
-                // Kartu info lembaga & kartu berbagi limit
                 val sameBankCount = allCards.count { it.bankOrProvider.equals(card.bankOrProvider, ignoreCase = true) }
                 Card(
                     shape = RoundedCornerShape(18.dp),
@@ -4056,7 +4169,6 @@ private fun FinletCardDetailLiquidSheet(
                     }
                 }
 
-                // Daftar transaksi kartu (Foto 7)
                 if (displayedTransactions.isEmpty()) {
                     Card(
                         shape = RoundedCornerShape(18.dp),
@@ -4090,7 +4202,7 @@ private fun FinletCardDetailLiquidSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = monthOptions[monthIndex],
+                                    text = formatYearMonthLabel(activeYearMonth),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color(0xFF6B7280)
@@ -4160,7 +4272,6 @@ private fun FinletCardDetailLiquidSheet(
                 }
             }
 
-            // Bilah aksi mengambang di bagian bawah: Lunas | Ubah Limit | + (Foto 6 & 7)
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
