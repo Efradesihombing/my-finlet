@@ -1,7 +1,6 @@
 package com.myfinlet.app.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -72,8 +71,7 @@ fun SearchScreen(
             }
             val matchesQuery = trimmedQuery.isEmpty() ||
                 tx.title.contains(trimmedQuery, ignoreCase = true) ||
-                tx.categoryTag.contains(trimmedQuery, ignoreCase = true) ||
-                tx.note.contains(trimmedQuery, ignoreCase = true)
+                tx.categoryTag.contains(trimmedQuery, ignoreCase = true)
             matchesType && matchesQuery
         }
     }
@@ -125,7 +123,12 @@ fun SearchScreen(
                     border = BorderStroke(1.dp, Color(0xFF111315)),
                     modifier = Modifier.weight(1f).height(46.dp)
                 ) {
-                    Icon(Icons.Default.AddCard, contentDescription = null, tint = Color(0xFF111315), modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Default.AddCard,
+                        contentDescription = null,
+                        tint = Color(0xFF111315),
+                        modifier = Modifier.size(18.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Kartu Baru", color = Color(0xFF111315), fontWeight = FontWeight.SemiBold)
                 }
