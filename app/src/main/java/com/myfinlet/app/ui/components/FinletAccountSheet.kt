@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -22,8 +23,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myfinlet.app.model.UserAccountProfile
@@ -50,8 +53,9 @@ fun FinletAccountSheet(
     onDeleteAccount: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var showEditProfileDialog by remember { mutableStateOf(false) }
-    var showPinDialog by remember { mutableStateOf(false) }
+    var showEditProfileSheet by remember { mutableStateOf(false) }
+    var showPinSheet by remember { mutableStateOf(false) }
+    var showForgotPinConfirm by remember { mutableStateOf(false) }
     var showSessionsSheet by remember { mutableStateOf(false) }
     var showActivitySheet by remember { mutableStateOf(false) }
 
@@ -91,7 +95,7 @@ fun FinletAccountSheet(
     ) {
         Surface(
             shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-            color = Color(0xFFF6F7FA).copy(alpha = 0.97f),
+            color = Color(0xFFF6F7FA).copy(alpha = 0.98f),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.85f)),
             shadowElevation = 18.dp,
             modifier = Modifier
@@ -111,41 +115,18 @@ fun FinletAccountSheet(
                     .padding(horizontal = 18.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(38.dp)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFCBD0D8))
-                    )
-                }
+                SheetGrabHandle()
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.White,
-                        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clickable(onClick = onDismiss)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Tutup",
-                                tint = Color(0xFF111315),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
+                    CircleIconAction(
+                        icon = Icons.Default.Close,
+                        contentDescription = "Tutup",
+                        onClick = onDismiss
+                    )
 
                     Text(
                         text = "Akun",
@@ -256,7 +237,7 @@ fun FinletAccountSheet(
                                     color = Color(0xFFF3F4F6),
                                     modifier = Modifier
                                         .size(38.dp)
-                                        .clickable { showEditProfileDialog = true }
+                                        .clickable { showEditProfileSheet = true }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
@@ -269,15 +250,13 @@ fun FinletAccountSheet(
                                 }
                             }
 
-                            HorizontalDivider(color = Color(0xFFF1F3F5))
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                AccountStatPill(label = "Kartu", value = cardCount.toString())
-                                AccountStatPill(label = "Catatan", value = transactionCount.toString())
-                                AccountStatPill(label = "Streak", value = "${streakCount}h")
+                                AccountStatCard(label = "Kartu", value = cardCount.toString())
+                                AccountStatCard(label = "Catatan", value = transactionCount.toString())
+                                AccountStatCard(label = "Streak", value = "${streakCount}h")
                             }
                         }
                     }
@@ -303,7 +282,7 @@ fun FinletAccountSheet(
                                 iconBg = Color(0xFFFEF3C7),
                                 title = "Ubah PIN / sandi",
                                 subtitle = if (appLockEnabled) "Kunci aplikasi aktif" else "Atur kunci masuk lokal",
-                                onClick = { showPinDialog = true }
+                                onClick = { showPinSheet = true }
                             )
                             HorizontalDivider(color = Color(0xFFF3F4F6), modifier = Modifier.padding(horizontal = 16.dp))
                             AccountMenuRow(
@@ -363,152 +342,78 @@ fun FinletAccountSheet(
                 }
             }
         }
+
+        if (showEditProfileSheet) {
+            EditIdentityLiquidSheet(
+                currentName = profile.displayName,
+                currentHandle = profile.emailOrHandle,
+                onDismiss = { showEditProfileSheet = false },
+                onSave = { cleanName, cleanHandle ->
+                    onUpdateProfile(cleanName, cleanHandle)
+                    showEditProfileSheet = false
+                }
+            )
+        }
+
+        if (showPinSheet) {
+            ChangePinLiquidSheet(
+                currentPin = currentPin,
+                appLockEnabled = appLockEnabled,
+                biometricEnabled = biometricEnabled,
+                onDismiss = { showPinSheet = false },
+                onSavePin = { newPin, enableLock ->
+                    onUpdatePin(newPin, enableLock)
+                    showPinSheet = false
+                },
+                onToggleBiometric = onToggleBiometric,
+                onForgotPinClick = { showForgotPinConfirm = true }
+            )
+        }
+
+        if (showSessionsSheet) {
+            ActiveSessionsLiquidSheet(
+                lastActiveLabel = lastActiveLabel,
+                isDemoAccount = profile.isDemoAccount,
+                onDismiss = { showSessionsSheet = false }
+            )
+        }
+
+        if (showActivitySheet) {
+            AccountActivityLiquidSheet(
+                profile = profile,
+                appLockEnabled = appLockEnabled,
+                biometricEnabled = biometricEnabled,
+                cardCount = cardCount,
+                transactionCount = transactionCount,
+                streakCount = streakCount,
+                lastActiveLabel = lastActiveLabel,
+                onDismiss = { showActivitySheet = false }
+            )
+        }
     }
 
-    if (showEditProfileDialog) {
-        var nameDraft by remember(profile.displayName) { mutableStateOf(profile.displayName) }
-        var handleDraft by remember(profile.emailOrHandle) { mutableStateOf(profile.emailOrHandle) }
-
+    if (showForgotPinConfirm) {
         AlertDialog(
-            onDismissRequest = { showEditProfileDialog = false },
-            title = { Text("Edit Identitas myfinlet", fontWeight = FontWeight.Bold) },
+            onDismissRequest = { showForgotPinConfirm = false },
+            title = { Text("Reset PIN Lokal?", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = nameDraft,
-                        onValueChange = { nameDraft = it },
-                        label = { Text("Nama tampilan") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = handleDraft,
-                        onValueChange = { handleDraft = it },
-                        label = { Text("Email atau handle") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                Text("Kunci PIN akan dinonaktifkan dan PIN lokal dikosongkan agar kamu bisa mengatur PIN baru lagi.")
             },
             confirmButton = {
                 Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF523CE8)),
                     onClick = {
-                        val cleanName = nameDraft.trim().ifEmpty { "Pengguna myfinlet" }
-                        val cleanHandle = handleDraft.trim().ifEmpty { "user@myfinlet.local" }
-                        onUpdateProfile(cleanName, cleanHandle)
-                        showEditProfileDialog = false
+                        showForgotPinConfirm = false
+                        showPinSheet = false
+                        onUpdatePin("", false)
                     }
                 ) {
-                    Text("Simpan")
+                    Text("Reset PIN")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEditProfileDialog = false }) {
+                TextButton(onClick = { showForgotPinConfirm = false }) {
                     Text("Batal")
-                }
-            }
-        )
-    }
-
-    if (showPinDialog) {
-        var pinDraft by remember(currentPin) { mutableStateOf(currentPin) }
-        var lockDraft by remember(appLockEnabled) { mutableStateOf(appLockEnabled) }
-        var bioDraft by remember(biometricEnabled) { mutableStateOf(biometricEnabled) }
-        var pinError by remember { mutableStateOf<String?>(null) }
-
-        AlertDialog(
-            onDismissRequest = { showPinDialog = false },
-            title = { Text("PIN & Keamanan Lokal", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Aktifkan Kunci PIN", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Switch(checked = lockDraft, onCheckedChange = { lockDraft = it })
-                    }
-                    OutlinedTextField(
-                        value = pinDraft,
-                        onValueChange = {
-                            pinDraft = it.filter { ch -> ch.isDigit() }.take(6)
-                            pinError = null
-                        },
-                        label = { Text("PIN (4–6 digit)") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Biometrik / Sidik Jari", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Switch(checked = bioDraft, onCheckedChange = { bioDraft = it })
-                    }
-                    if (pinError != null) {
-                        Text(pinError.orEmpty(), color = Color(0xFFDC2626), fontSize = 12.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (lockDraft && pinDraft.length < 4) {
-                            pinError = "PIN minimal 4 digit."
-                            return@Button
-                        }
-                        onUpdatePin(pinDraft.ifEmpty { "1234" }, lockDraft)
-                        onToggleBiometric(bioDraft)
-                        showPinDialog = false
-                    }
-                ) {
-                    Text("Simpan")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPinDialog = false }) {
-                    Text("Batal")
-                }
-            }
-        )
-    }
-
-    if (showSessionsSheet) {
-        AlertDialog(
-            onDismissRequest = { showSessionsSheet = false },
-            title = { Text("Sesi Aktif", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("• Perangkat Android Saat Ini (Aktif)", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text("Penyimpanan: Lokal di perangkat (myfinlet)", fontSize = 12.sp, color = Color(0xFF6B7280))
-                    Text("Terakhir diperbarui: $lastActiveLabel", fontSize = 12.sp, color = Color(0xFF6B7280))
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSessionsSheet = false }) {
-                    Text("Tutup")
-                }
-            }
-        )
-    }
-
-    if (showActivitySheet) {
-        AlertDialog(
-            onDismissRequest = { showActivitySheet = false },
-            title = { Text("Aktivitas Akun", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("• Status kunci PIN: ${if (appLockEnabled) "Aktif" else "Nonaktif"}", fontSize = 13.sp)
-                    Text("• Biometrik: ${if (biometricEnabled) "Diizinkan" else "Dimatikan"}", fontSize = 13.sp)
-                    Text("• Mode akun: ${if (profile.isDemoAccount) "Demo" else "User Lokal"}", fontSize = 13.sp)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showActivitySheet = false }) {
-                    Text("Tutup")
                 }
             }
         )
@@ -588,14 +493,573 @@ fun FinletAccountSheet(
 }
 
 @Composable
-private fun RowScope.AccountStatPill(label: String, value: String) {
+private fun EditIdentityLiquidSheet(
+    currentName: String,
+    currentHandle: String,
+    onDismiss: () -> Unit,
+    onSave: (displayName: String, emailOrHandle: String) -> Unit
+) {
+    var nameDraft by remember(currentName) { mutableStateOf(currentName) }
+    var handleDraft by remember(currentHandle) { mutableStateOf(currentHandle) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    SubLiquidSheet(
+        title = "Edit Identitas",
+        heightFraction = 0.60f,
+        canConfirm = nameDraft.trim().isNotEmpty(),
+        onDismiss = onDismiss,
+        onConfirm = {
+            val cleanName = nameDraft.trim()
+            if (cleanName.isEmpty()) {
+                errorMsg = "Nama tampilan wajib diisi."
+                return@SubLiquidSheet
+            }
+            val cleanHandle = handleDraft.trim().ifEmpty { "user@myfinlet.local" }
+            onSave(cleanName, cleanHandle)
+        }
+    ) {
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, Color(0xFFECEEF3)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Username / Nama tampilan",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF6B7280)
+                )
+                OutlinedTextField(
+                    value = nameDraft,
+                    onValueChange = {
+                        nameDraft = it
+                        errorMsg = null
+                    },
+                    placeholder = { Text("Masukkan nama tampilan") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                HorizontalDivider(color = Color(0xFFF3F4F6))
+
+                Text(
+                    text = "Email atau handle",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF6B7280)
+                )
+                OutlinedTextField(
+                    value = handleDraft,
+                    onValueChange = { handleDraft = it },
+                    placeholder = { Text("nama@myfinlet.local") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        if (errorMsg != null) {
+            Text(
+                text = errorMsg.orEmpty(),
+                color = Color(0xFFDC2626),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChangePinLiquidSheet(
+    currentPin: String,
+    appLockEnabled: Boolean,
+    biometricEnabled: Boolean,
+    onDismiss: () -> Unit,
+    onSavePin: (newPin: String, enableLock: Boolean) -> Unit,
+    onToggleBiometric: (Boolean) -> Unit,
+    onForgotPinClick: () -> Unit
+) {
+    var oldPinDraft by remember { mutableStateOf("") }
+    var newPinDraft by remember { mutableStateOf("") }
+    var confirmPinDraft by remember { mutableStateOf("") }
+    var lockDraft by remember(appLockEnabled) { mutableStateOf(appLockEnabled) }
+    var bioDraft by remember(biometricEnabled) { mutableStateOf(biometricEnabled) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val hasExistingPin = currentPin.isNotBlank()
+    val canConfirm = remember(lockDraft, oldPinDraft, newPinDraft, confirmPinDraft, hasExistingPin) {
+        if (!lockDraft) true
+        else {
+            val oldOk = !hasExistingPin || oldPinDraft == currentPin
+            oldOk && newPinDraft.length >= 4 && newPinDraft == confirmPinDraft
+        }
+    }
+
+    SubLiquidSheet(
+        title = "Ubah PIN / Sandi",
+        heightFraction = 0.78f,
+        canConfirm = canConfirm,
+        onDismiss = onDismiss,
+        onConfirm = {
+            if (!lockDraft) {
+                onToggleBiometric(bioDraft)
+                onSavePin(currentPin, false)
+                return@SubLiquidSheet
+            }
+            if (hasExistingPin && oldPinDraft != currentPin) {
+                errorMsg = "PIN / sandi saat ini tidak sesuai."
+                return@SubLiquidSheet
+            }
+            if (newPinDraft.length < 4) {
+                errorMsg = "PIN / sandi baru minimal 4 digit."
+                return@SubLiquidSheet
+            }
+            if (newPinDraft != confirmPinDraft) {
+                errorMsg = "Konfirmasi PIN / sandi baru tidak cocok."
+                return@SubLiquidSheet
+            }
+            onToggleBiometric(bioDraft)
+            onSavePin(newPinDraft, true)
+        }
+    ) {
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, Color(0xFFECEEF3)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                PinInputRow(
+                    label = "PIN / sandi saat ini",
+                    hint = if (hasExistingPin) "Wajib diisi" else "Belum diatur",
+                    value = oldPinDraft,
+                    onValueChange = {
+                        oldPinDraft = it.filter { ch -> ch.isDigit() }.take(6)
+                        errorMsg = null
+                    }
+                )
+                HorizontalDivider(color = Color(0xFFF3F4F6), modifier = Modifier.padding(horizontal = 16.dp))
+                PinInputRow(
+                    label = "PIN / sandi baru",
+                    hint = "Min. 4 digit",
+                    value = newPinDraft,
+                    onValueChange = {
+                        newPinDraft = it.filter { ch -> ch.isDigit() }.take(6)
+                        errorMsg = null
+                    }
+                )
+                HorizontalDivider(color = Color(0xFFF3F4F6), modifier = Modifier.padding(horizontal = 16.dp))
+                PinInputRow(
+                    label = "Konfirmasi PIN baru",
+                    hint = "Wajib diisi",
+                    value = confirmPinDraft,
+                    onValueChange = {
+                        confirmPinDraft = it.filter { ch -> ch.isDigit() }.take(6)
+                        errorMsg = null
+                    }
+                )
+            }
+        }
+
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, Color(0xFFECEEF3)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Kunci Aplikasi Aktif", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Minta PIN saat aplikasi dibuka", fontSize = 12.sp, color = Color(0xFF6B7280))
+                    }
+                    Switch(checked = lockDraft, onCheckedChange = { lockDraft = it })
+                }
+                HorizontalDivider(color = Color(0xFFF3F4F6))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Biometrik / Sidik Jari", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Buka kunci cepat di perangkat", fontSize = 12.sp, color = Color(0xFF6B7280))
+                    }
+                    Switch(checked = bioDraft, onCheckedChange = { bioDraft = it })
+                }
+            }
+        }
+
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, Color(0xFFECEEF3)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onForgotPinClick)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFFEF3C7)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.HelpOutline,
+                            contentDescription = null,
+                            tint = Color(0xFFD97706),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column {
+                        Text("Lupa PIN", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF111315))
+                        Text("Reset kunci lokal perangkat ini", fontSize = 12.sp, color = Color(0xFF6B7280))
+                    }
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = Color(0xFF9CA3AF)
+                )
+            }
+        }
+
+        if (errorMsg != null) {
+            Text(
+                text = errorMsg.orEmpty(),
+                color = Color(0xFFDC2626),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
+
+@Composable
+private fun PinInputRow(
+    label: String,
+    hint: String,
+    value: String,
+    onValueChange: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color(0xFF111315),
+            modifier = Modifier.weight(1f)
+        )
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = { Text(hint, fontSize = 12.sp, color = Color(0xFF9CA3AF)) },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.width(138.dp)
+        )
+    }
+}
+
+@Composable
+private fun ActiveSessionsLiquidSheet(
+    lastActiveLabel: String,
+    isDemoAccount: Boolean,
+    onDismiss: () -> Unit
+) {
+    SubLiquidSheet(
+        title = "Sesi Aktif",
+        heightFraction = 0.56f,
+        canConfirm = false,
+        onDismiss = onDismiss,
+        onConfirm = {}
+    ) {
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, Color(0xFFECEEF3)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFDBEAFE)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Smartphone,
+                            contentDescription = null,
+                            tint = Color(0xFF2563EB)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Perangkat Android Saat Ini", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("Aktif · $lastActiveLabel", fontSize = 12.sp, color = Color(0xFF16A34A))
+                    }
+                }
+                HorizontalDivider(color = Color(0xFFF3F4F6))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Penyimpanan", fontSize = 13.sp, color = Color(0xFF6B7280))
+                    Text("Lokal (myfinlet)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Mode sesi", fontSize = 13.sp, color = Color(0xFF6B7280))
+                    Text(if (isDemoAccount) "Akun Demo" else "Pengguna Lokal", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccountActivityLiquidSheet(
+    profile: UserAccountProfile,
+    appLockEnabled: Boolean,
+    biometricEnabled: Boolean,
+    cardCount: Int,
+    transactionCount: Int,
+    streakCount: Int,
+    lastActiveLabel: String,
+    onDismiss: () -> Unit
+) {
+    SubLiquidSheet(
+        title = "Aktivitas Akun",
+        heightFraction = 0.64f,
+        canConfirm = false,
+        onDismiss = onDismiss,
+        onConfirm = {}
+    ) {
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            border = BorderStroke(1.dp, Color(0xFFECEEF3)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ActivityItemRow("Akses ruang ${profile.displayName}", "Terakhir dibuka · $lastActiveLabel")
+                HorizontalDivider(color = Color(0xFFF3F4F6))
+                ActivityItemRow(
+                    "Kunci PIN & Biometrik",
+                    "PIN ${if (appLockEnabled) "aktif" else "nonaktif"} · Biometrik ${if (biometricEnabled) "aktif" else "nonaktif"}"
+                )
+                HorizontalDivider(color = Color(0xFFF3F4F6))
+                ActivityItemRow(
+                    "Ringkasan data lokal",
+                    "$cardCount kartu · $transactionCount catatan · Streak ${streakCount}h"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityItemRow(title: String, detail: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF111315))
+        Text(detail, fontSize = 12.sp, color = Color(0xFF6B7280))
+    }
+}
+
+@Composable
+private fun SubLiquidSheet(
+    title: String,
+    heightFraction: Float,
+    canConfirm: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF111315).copy(alpha = 0.28f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
+    ) {
+        Surface(
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = Color(0xFFF8F9FB),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
+            shadowElevation = 24.dp,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(heightFraction)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SheetGrabHandle()
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircleIconAction(
+                        icon = Icons.Default.Close,
+                        contentDescription = "Tutup",
+                        onClick = onDismiss
+                    )
+
+                    Text(
+                        text = title,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF111315)
+                    )
+
+                    if (canConfirm) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFF523CE8),
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clickable(onClick = onConfirm)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Simpan",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.size(42.dp))
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    content = content
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetGrabHandle() {
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .width(38.dp)
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFCBD0D8))
+        )
+    }
+}
+
+@Composable
+private fun CircleIconAction(
+    icon: ImageVector,
+    contentDescription: String,
+    size: Dp = 42.dp,
+    onClick: () -> Unit
+) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xFFF6F7FA),
+        shape = CircleShape,
+        color = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
+        modifier = Modifier
+            .size(size)
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = Color(0xFF111315),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.AccountStatCard(label: String, value: String) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFFF3F4F6),
+        border = BorderStroke(1.dp, Color(0xFFE5E7EB)),
         modifier = Modifier.weight(1f)
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 8.dp),
+            modifier = Modifier.padding(vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(value, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF111315))
