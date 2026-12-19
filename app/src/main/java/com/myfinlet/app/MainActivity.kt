@@ -1636,6 +1636,11 @@ private fun QuickAddCardLiquidSheet(
                             }
                             val balance = balanceInput.toLongOrNull() ?: 0L
                             val limit = if (selectedCat == CardCategory.DEBIT) balance else (limitInput.toLongOrNull() ?: balance)
+                            val (primaryColor, secondaryColor) = when (selectedCat) {
+                                CardCategory.KREDIT -> Color(0xFF18191C) to Color(0xFF523CE8)
+                                CardCategory.DEBIT -> Color(0xFF0F766E) to Color(0xFF2563EB)
+                                CardCategory.LAINNYA, CardCategory.SEMUA -> Color(0xFF312E81) to Color(0xFF7C3AED)
+                            }
                             onSaveCard(
                                 FinletCard(
                                     id = "card_${System.currentTimeMillis()}",
@@ -1644,7 +1649,9 @@ private fun QuickAddCardLiquidSheet(
                                     category = selectedCat,
                                     availableBalance = balance,
                                     creditLimit = limit,
-                                    currency = selectedCurrency
+                                    currency = selectedCurrency,
+                                    primaryColor = primaryColor,
+                                    secondaryColor = secondaryColor
                                 )
                             )
                         }
