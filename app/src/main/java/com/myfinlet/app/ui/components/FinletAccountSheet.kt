@@ -1,5 +1,9 @@
 package com.myfinlet.app.ui.components
 
+import android.os.Build
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -18,13 +23,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,7 +62,7 @@ fun FinletAccountSheet(
     modifier: Modifier = Modifier
 ) {
     var showEditProfileSheet by remember { mutableStateOf(false) }
-    var showPinSheet by remember { mutableStateOf(false) }
+    var showPasswordSheet by remember { mutableStateOf(false) }
     var showForgotPinConfirm by remember { mutableStateOf(false) }
     var showSessionsSheet by remember { mutableStateOf(false) }
     var showActivitySheet by remember { mutableStateOf(false) }
@@ -62,6 +70,16 @@ fun FinletAccountSheet(
     var confirmLogout by remember { mutableStateOf(false) }
     var confirmClearData by remember { mutableStateOf(false) }
     var confirmDeleteAccount by remember { mutableStateOf(false) }
+
+    val anySubSheetOpen = showEditProfileSheet || showPasswordSheet || showSessionsSheet || showActivitySheet
+    val parentBlurRadius by animateDpAsState(
+        targetValue = if (anySubSheetOpen) 14.dp else 0.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "accountSubSheetBlur"
+    )
 
     val initials = remember(profile.displayName) {
         profile.displayName
@@ -90,7 +108,7 @@ fun FinletAccountSheet(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onDismiss
+                onClick = { if (!anySubSheetOpen) onDismiss() }
             )
     ) {
         Surface(
@@ -102,6 +120,13 @@ fun FinletAccountSheet(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .fillMaxHeight(0.88f)
+                .then(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && parentBlurRadius > 0.dp) {
+                        Modifier.blur(parentBlurRadius)
+                    } else {
+                        Modifier
+                    }
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -280,9 +305,9 @@ fun FinletAccountSheet(
                                 icon = Icons.Default.Key,
                                 iconTint = Color(0xFFD97706),
                                 iconBg = Color(0xFFFEF3C7),
-                                title = "Ubah PIN / sandi",
-                                subtitle = if (appLockEnabled) "Kunci aplikasi aktif" else "Atur kunci masuk lokal",
-                                onClick = { showPinSheet = true }
+                                title = "Ubah kata sandi",
+                                subtitle = if (appLockEnabled) "Kunci aplikasi aktif" else "Atur kata sandi lokal",
+                                onClick = { showPasswordSheet = true }
                             )
                             HorizontalDivider(color = Color(0xFFF3F4F6), modifier = Modifier.padding(horizontal = 16.dp))
                             AccountMenuRow(
@@ -299,7 +324,7 @@ fun FinletAccountSheet(
                                 iconTint = Color(0xFF16A34A),
                                 iconBg = Color(0xFFDCFCE7),
                                 title = "Aktivitas akun",
-                                subtitle = "Riwayat akses, PIN, & mode akun",
+                                subtitle = "Riwayat akses, sandi, & mode akun",
                                 onClick = { showActivitySheet = true }
                             )
                         }
@@ -355,18 +380,18 @@ fun FinletAccountSheet(
             )
         }
 
-        if (showPinSheet) {
-            ChangePinLiquidSheet(
-                currentPin = currentPin,
+        if (showPasswordSheet) {
+            ChangePasswordLiquidSheet(
+                currentPassword = currentPin,
                 appLockEnabled = appLockEnabled,
                 biometricEnabled = biometricEnabled,
-                onDismiss = { showPinSheet = false },
-                onSavePin = { newPin, enableLock ->
-                    onUpdatePin(newPin, enableLock)
-                    showPinSheet = false
+                onDismiss = { showPasswordSheet = false },
+                onSavePassword = { newPassword, enableLock ->
+                    onUpdatePin(newPassword, enableLock)
+                    showPasswordSheet = false
                 },
                 onToggleBiometric = onToggleBiometric,
-                onForgotPinClick = { showForgotPinConfirm = true }
+                onForgotPasswordClick = { showForgotPinConfirm = true }
             )
         }
 
@@ -395,20 +420,20 @@ fun FinletAccountSheet(
     if (showForgotPinConfirm) {
         AlertDialog(
             onDismissRequest = { showForgotPinConfirm = false },
-            title = { Text("Reset PIN Lokal?", fontWeight = FontWeight.Bold) },
+            title = { Text("Reset Kata Sandi?", fontWeight = FontWeight.Bold) },
             text = {
-                Text("Kunci PIN akan dinonaktifkan dan PIN lokal dikosongkan agar kamu bisa mengatur PIN baru lagi.")
+                Text("Kunci aplikasi akan dinonaktifkan dan kata sandi lokal dikosongkan agar kamu bisa mengatur ulang.")
             },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF523CE8)),
                     onClick = {
                         showForgotPinConfirm = false
-                        showPinSheet = false
+                        showPasswordSheet = false
                         onUpdatePin("", false)
                     }
                 ) {
-                    Text("Reset PIN")
+                    Text("Reset")
                 }
             },
             dismissButton = {
@@ -471,7 +496,7 @@ fun FinletAccountSheet(
         AlertDialog(
             onDismissRequest = { confirmDeleteAccount = false },
             title = { Text("Hapus Akun myfinlet?", fontWeight = FontWeight.Bold) },
-            text = { Text("Profil akun, PIN lokal, dan seluruh data keuangan di perangkat akan dihapus permanen.") },
+            text = { Text("Profil akun, kata sandi lokal, dan seluruh data keuangan di perangkat akan dihapus permanen.") },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),
@@ -505,7 +530,7 @@ private fun EditIdentityLiquidSheet(
 
     SubLiquidSheet(
         title = "Edit Identitas",
-        heightFraction = 0.60f,
+        heightFraction = 0.56f,
         canConfirm = nameDraft.trim().isNotEmpty(),
         onDismiss = onDismiss,
         onConfirm = {
@@ -524,43 +549,22 @@ private fun EditIdentityLiquidSheet(
             border = BorderStroke(1.dp, Color(0xFFECEEF3)),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "Username / Nama tampilan",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF6B7280)
-                )
-                OutlinedTextField(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                CleanRowInput(
+                    label = "Username",
+                    hint = "Wajib diisi",
                     value = nameDraft,
                     onValueChange = {
                         nameDraft = it
                         errorMsg = null
-                    },
-                    placeholder = { Text("Masukkan nama tampilan") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    }
                 )
-
-                HorizontalDivider(color = Color(0xFFF3F4F6))
-
-                Text(
-                    text = "Email atau handle",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF6B7280)
-                )
-                OutlinedTextField(
+                HorizontalDivider(color = Color(0xFFF3F4F6), modifier = Modifier.padding(horizontal = 16.dp))
+                CleanRowInput(
+                    label = "Email",
+                    hint = "nama@myfinlet.local",
                     value = handleDraft,
-                    onValueChange = { handleDraft = it },
-                    placeholder = { Text("nama@myfinlet.local") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    onValueChange = { handleDraft = it }
                 )
             }
         }
@@ -577,56 +581,56 @@ private fun EditIdentityLiquidSheet(
 }
 
 @Composable
-private fun ChangePinLiquidSheet(
-    currentPin: String,
+private fun ChangePasswordLiquidSheet(
+    currentPassword: String,
     appLockEnabled: Boolean,
     biometricEnabled: Boolean,
     onDismiss: () -> Unit,
-    onSavePin: (newPin: String, enableLock: Boolean) -> Unit,
+    onSavePassword: (newPassword: String, enableLock: Boolean) -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
-    onForgotPinClick: () -> Unit
+    onForgotPasswordClick: () -> Unit
 ) {
-    var oldPinDraft by remember { mutableStateOf("") }
-    var newPinDraft by remember { mutableStateOf("") }
-    var confirmPinDraft by remember { mutableStateOf("") }
+    var oldPassDraft by remember { mutableStateOf("") }
+    var newPassDraft by remember { mutableStateOf("") }
+    var confirmPassDraft by remember { mutableStateOf("") }
     var lockDraft by remember(appLockEnabled) { mutableStateOf(appLockEnabled) }
     var bioDraft by remember(biometricEnabled) { mutableStateOf(biometricEnabled) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
-    val hasExistingPin = currentPin.isNotBlank()
-    val canConfirm = remember(lockDraft, oldPinDraft, newPinDraft, confirmPinDraft, hasExistingPin) {
+    val hasExistingPass = currentPassword.isNotBlank()
+    val canConfirm = remember(lockDraft, oldPassDraft, newPassDraft, confirmPassDraft, hasExistingPass) {
         if (!lockDraft) true
         else {
-            val oldOk = !hasExistingPin || oldPinDraft == currentPin
-            oldOk && newPinDraft.length >= 4 && newPinDraft == confirmPinDraft
+            val oldOk = !hasExistingPass || oldPassDraft == currentPassword
+            oldOk && newPassDraft.length >= 6 && newPassDraft == confirmPassDraft
         }
     }
 
     SubLiquidSheet(
-        title = "Ubah PIN / Sandi",
-        heightFraction = 0.78f,
+        title = "Ubah Kata Sandi",
+        heightFraction = 0.72f,
         canConfirm = canConfirm,
         onDismiss = onDismiss,
         onConfirm = {
             if (!lockDraft) {
                 onToggleBiometric(bioDraft)
-                onSavePin(currentPin, false)
+                onSavePassword(currentPassword, false)
                 return@SubLiquidSheet
             }
-            if (hasExistingPin && oldPinDraft != currentPin) {
-                errorMsg = "PIN / sandi saat ini tidak sesuai."
+            if (hasExistingPass && oldPassDraft != currentPassword) {
+                errorMsg = "Kata sandi saat ini tidak sesuai."
                 return@SubLiquidSheet
             }
-            if (newPinDraft.length < 4) {
-                errorMsg = "PIN / sandi baru minimal 4 digit."
+            if (newPassDraft.length < 6) {
+                errorMsg = "Kata sandi baru minimal 6 karakter."
                 return@SubLiquidSheet
             }
-            if (newPinDraft != confirmPinDraft) {
-                errorMsg = "Konfirmasi PIN / sandi baru tidak cocok."
+            if (newPassDraft != confirmPassDraft) {
+                errorMsg = "Konfirmasi kata sandi baru tidak cocok."
                 return@SubLiquidSheet
             }
             onToggleBiometric(bioDraft)
-            onSavePin(newPinDraft, true)
+            onSavePassword(newPassDraft, true)
         }
     ) {
         Card(
@@ -636,32 +640,32 @@ private fun ChangePinLiquidSheet(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                PinInputRow(
-                    label = "PIN / sandi saat ini",
-                    hint = if (hasExistingPin) "Wajib diisi" else "Belum diatur",
-                    value = oldPinDraft,
+                CleanPasswordRow(
+                    label = "Kata sandi saat ini",
+                    hint = if (hasExistingPass) "Wajib diisi" else "Belum diatur",
+                    value = oldPassDraft,
                     onValueChange = {
-                        oldPinDraft = it.filter { ch -> ch.isDigit() }.take(6)
+                        oldPassDraft = it
                         errorMsg = null
                     }
                 )
                 HorizontalDivider(color = Color(0xFFF3F4F6), modifier = Modifier.padding(horizontal = 16.dp))
-                PinInputRow(
-                    label = "PIN / sandi baru",
-                    hint = "Min. 4 digit",
-                    value = newPinDraft,
+                CleanPasswordRow(
+                    label = "Kata sandi baru",
+                    hint = "Min. 6 karakter",
+                    value = newPassDraft,
                     onValueChange = {
-                        newPinDraft = it.filter { ch -> ch.isDigit() }.take(6)
+                        newPassDraft = it
                         errorMsg = null
                     }
                 )
                 HorizontalDivider(color = Color(0xFFF3F4F6), modifier = Modifier.padding(horizontal = 16.dp))
-                PinInputRow(
-                    label = "Konfirmasi PIN baru",
+                CleanPasswordRow(
+                    label = "Konfirmasi kata sandi baru",
                     hint = "Wajib diisi",
-                    value = confirmPinDraft,
+                    value = confirmPassDraft,
                     onValueChange = {
-                        confirmPinDraft = it.filter { ch -> ch.isDigit() }.take(6)
+                        confirmPassDraft = it
                         errorMsg = null
                     }
                 )
@@ -685,7 +689,7 @@ private fun ChangePinLiquidSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Kunci Aplikasi Aktif", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("Minta PIN saat aplikasi dibuka", fontSize = 12.sp, color = Color(0xFF6B7280))
+                        Text("Minta kata sandi saat aplikasi dibuka", fontSize = 12.sp, color = Color(0xFF6B7280))
                     }
                     Switch(checked = lockDraft, onCheckedChange = { lockDraft = it })
                 }
@@ -710,7 +714,7 @@ private fun ChangePinLiquidSheet(
             border = BorderStroke(1.dp, Color(0xFFECEEF3)),
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onForgotPinClick)
+                .clickable(onClick = onForgotPasswordClick)
         ) {
             Row(
                 modifier = Modifier
@@ -738,7 +742,7 @@ private fun ChangePinLiquidSheet(
                         )
                     }
                     Column {
-                        Text("Lupa PIN", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF111315))
+                        Text("Lupa kata sandi", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF111315))
                         Text("Reset kunci lokal perangkat ini", fontSize = 12.sp, color = Color(0xFF6B7280))
                     }
                 }
@@ -762,7 +766,7 @@ private fun ChangePinLiquidSheet(
 }
 
 @Composable
-private fun PinInputRow(
+private fun CleanRowInput(
     label: String,
     hint: String,
     value: String,
@@ -771,7 +775,56 @@ private fun PinInputRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color(0xFF111315)
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = hint,
+                    fontSize = 14.sp,
+                    color = Color(0xFF9CA3AF),
+                    textAlign = TextAlign.End
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    fontSize = 14.sp,
+                    color = Color(0xFF111315),
+                    textAlign = TextAlign.End
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun CleanPasswordRow(
+    label: String,
+    hint: String,
+    value: String,
+    onValueChange: (String) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -782,16 +835,34 @@ private fun PinInputRow(
             color = Color(0xFF111315),
             modifier = Modifier.weight(1f)
         )
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            placeholder = { Text(hint, fontSize = 12.sp, color = Color(0xFF9CA3AF)) },
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.width(138.dp)
-        )
+        Box(
+            modifier = Modifier
+                .width(136.dp)
+                .padding(start = 8.dp),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = hint,
+                    fontSize = 13.sp,
+                    color = Color(0xFF9CA3AF),
+                    textAlign = TextAlign.End
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                textStyle = TextStyle(
+                    fontSize = 14.sp,
+                    color = Color(0xFF111315),
+                    textAlign = TextAlign.End
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
@@ -803,7 +874,7 @@ private fun ActiveSessionsLiquidSheet(
 ) {
     SubLiquidSheet(
         title = "Sesi Aktif",
-        heightFraction = 0.56f,
+        heightFraction = 0.54f,
         canConfirm = false,
         onDismiss = onDismiss,
         onConfirm = {}
@@ -873,7 +944,7 @@ private fun AccountActivityLiquidSheet(
 ) {
     SubLiquidSheet(
         title = "Aktivitas Akun",
-        heightFraction = 0.64f,
+        heightFraction = 0.60f,
         canConfirm = false,
         onDismiss = onDismiss,
         onConfirm = {}
@@ -891,8 +962,8 @@ private fun AccountActivityLiquidSheet(
                 ActivityItemRow("Akses ruang ${profile.displayName}", "Terakhir dibuka · $lastActiveLabel")
                 HorizontalDivider(color = Color(0xFFF3F4F6))
                 ActivityItemRow(
-                    "Kunci PIN & Biometrik",
-                    "PIN ${if (appLockEnabled) "aktif" else "nonaktif"} · Biometrik ${if (biometricEnabled) "aktif" else "nonaktif"}"
+                    "Kunci & Biometrik",
+                    "Kata sandi ${if (appLockEnabled) "aktif" else "nonaktif"} · Biometrik ${if (biometricEnabled) "aktif" else "nonaktif"}"
                 )
                 HorizontalDivider(color = Color(0xFFF3F4F6))
                 ActivityItemRow(
@@ -924,7 +995,7 @@ private fun SubLiquidSheet(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF111315).copy(alpha = 0.28f))
+            .background(Color(0xFF111315).copy(alpha = 0.30f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -933,7 +1004,7 @@ private fun SubLiquidSheet(
     ) {
         Surface(
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            color = Color(0xFFF8F9FB),
+            color = Color(0xFFF8F9FB).copy(alpha = 0.96f),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.9f)),
             shadowElevation = 24.dp,
             modifier = Modifier
